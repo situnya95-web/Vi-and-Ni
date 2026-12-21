@@ -99,8 +99,8 @@
   .bulk-status-select { padding: 6px 8px; font-size: 13px; }
 
   /* зеленая подсветка сделанных заказов */
-  .orders-table tr.order-done { background: #eaf6ea; }
-  .orders-table tr.order-done td { color: #4a7a4a; }
+  .orders-table tr.order-done { background: #d4edda; }
+  .orders-table tr.order-done td { color: #155724; }
   .done-badge { display: inline-block; margin-left: 6px; padding: 2px 8px;
     background: #4a8a4a; color: white; border-radius: 10px; font-size: 11px;
     font-weight: 600; }
@@ -201,11 +201,7 @@ let selected = new Set();
 let hideDone = false;
 
 function comboKey(f, p, a, d) { return `${f}|${p}|${a}|${d}`; }
-
-function orderTime(o) {
-  const t = Date.parse(o.date);
-  return isNaN(t) ? o.id : t;
-}
+function orderTime(o) { const t = Date.parse(o.date); return isNaN(t) ? o.id : t; }
 
 function mskNow() {
   const now = new Date();
@@ -213,7 +209,6 @@ function mskNow() {
   const pad = n => String(n).padStart(2, '0');
   return `${pad(msk.getDate())}.${pad(msk.getMonth()+1)}.${msk.getFullYear()} ${pad(msk.getHours())}:${pad(msk.getMinutes())}`;
 }
-
 function mskTodayISO() {
   const now = new Date();
   const msk = new Date(now.getTime() + (3 * 60 + now.getTimezoneOffset()) * 60000);
@@ -227,6 +222,46 @@ function setSyncStatus(text, cls) {
   el.className = 'sync-status ' + (cls || '');
 }
 
+// --- Вкладки с запоминанием ---
+const TAB_KEY = 'sashe_active_tab';
+const TABS = ['new','orders','dash','rec'];
+
+function switchTab(tab) {
+  if (!TABS.includes(tab)) tab = 'new';
+  document.querySelectorAll('.tabs button[data-tab]').forEach(x => {
+    x.classList.toggle('active', x.dataset.tab === tab);
+  });
+  TABS.forEach(t => {
+    document.getElementById('tab-'+t).style.display = (t === tab) ? 'block' : 'none';
+  });
+  localStorage.setItem(TAB_KEY, tab);
+  if (tab === 'orders') renderOrders();
+  if (tab === 'dash') renderDashboard();
+  if (tab === 'rec') renderRecommendations();
+}
+
+document.querySelectorAll('.tabs button[data-tab]').forEach(b => {
+  b.onclick = () => switchTab(b.dataset.tab);
+});
+
+function renderAll() {
+  renderOrders();
+  renderDashboard();
+  renderRecommendations();
+}
+
+function normalizeOrder(o) {
+  if (!o || !Array.isArray(o.items)) return o;
+  o.items = o.items.map(it => ({
+    aroma: it.aroma || AROMA[0],
+    design: it.design || 'цветочный',
+    pack: it.pack || 'крафт',
+    form: it.form || FORMS[0],
+    qty: +it.qty || 0
+  })).filter(it => it.qty > 0);
+  return o;
+}
+
 async function loadAll() {
   try {
     const [{ data: oData, error: oErr }, { data: pData, error: pErr }] =
@@ -236,7 +271,7 @@ async function loadAll() {
       ]);
     if (oErr) throw oErr;
     if (pErr) throw pErr;
-    orders = oData || [];
+    orders = (oData || []).map(normalizeOrder);
     progress = {};
     (pData || []).forEach(r => { progress[r.combo_key] = r.done; });
     setSyncStatus('✓ Синхронизировано с облаком · ' + mskNow() + ' МСК', 'ok');
@@ -252,13 +287,7 @@ window.refreshNow = async () => {
   await loadAll();
 };
 
-function renderAll() {
-  renderOrders();
-  renderDashboard();
-  renderRecommendations();
-}
-
-// --- Форма заказа: АРОМАТ → ДИЗАЙН → УПАКОВКА → ФОРМА → КОЛ-ВО ---
+// --- Форма заказа ---
 window.addItemRow = function(aroma, design, pack, form, qty) {
   const div = document.createElement('div');
   div.className = 'item-row';
@@ -269,7 +298,6 @@ window.addItemRow = function(aroma, design, pack, form, qty) {
   const curQty = (qty === undefined) ? 1 : qty;
   const opt = (arr, sel) => arr.map(x =>
     `<option ${x===sel?'selected':''}>${x}</option>`).join('');
-
   div.innerHTML = `
     <label>Аромат<select class="a">${opt(AROMA, curAroma)}</select></label>
     <label>Дизайн<select class="d">${opt(DESIGNS, curDesign)}</select></label>
@@ -279,7 +307,6 @@ window.addItemRow = function(aroma, design, pack, form, qty) {
     <button class="danger" onclick="this.parentElement.remove()">✕</button>
   `;
   document.getElementById('items').appendChild(div);
-
   const fSel = div.querySelector('.f');
   const pSel = div.querySelector('.p');
   applyPackLock(fSel, pSel);
@@ -309,7 +336,6 @@ window.saveOrder = async function () {
   if (!items.length) return alert('Количество должно быть > 0');
 
   const dateStr = document.getElementById('date').value || mskTodayISO();
-
   const newOrder = {
     id: Date.now(),
     client: document.getElementById('client').value || '—',
@@ -331,8 +357,7 @@ window.saveOrder = async function () {
   }
 };
 
-// --- Проверка, готов ли заказ ---
-// Заказ считается готовым, если для каждой его позиции (по ключу) уже набрано done >= qty
+// --- Проверка готовности заказа ---
 function isOrderDone(order) {
   if (!order.items || !order.items.length) return false;
   for (const it of order.items) {
@@ -805,23 +830,16 @@ function renderRecommendations() {
   cont.innerHTML = html;
 }
 
-document.querySelectorAll('.tabs button[data-tab]').forEach(b => {
-  b.onclick = () => {
-    document.querySelectorAll('.tabs button[data-tab]').forEach(x=>x.classList.remove('active'));
-    b.classList.add('active');
-    ['new','orders','dash','rec'].forEach(t =>
-      document.getElementById('tab-'+t).style.display = (t===b.dataset.tab)?'block':'none');
-    if (b.dataset.tab==='orders') renderOrders();
-    if (b.dataset.tab==='dash') renderDashboard();
-    if (b.dataset.tab==='rec') renderRecommendations();
-  };
-});
-
-setInterval(loadAll, 15000);
-
+// Инициализация
 window.addItemRow();
 document.getElementById('date').value = mskTodayISO();
+
+// восстановить вкладку из localStorage (по умолчанию — «new»)
+const savedTab = localStorage.getItem(TAB_KEY);
+switchTab(savedTab || 'new');
+
 loadAll();
+setInterval(loadAll, 15000);
 </script>
 </body>
 </html>
