@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Учёт заказов — Флорентийское саше</title>
+<style>
+  * { box-sizing: border-box; font-family: system-ui, sans-serif; }
+  body { margin: 0; padding: 20px; background: #f5f5f0; }
+  h1 { color: #4a3f35; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 20px; }
+  .tabs button { padding: 10px 20px; border: none; border-radius: 8px;
+    background: #e8e0d5; cursor: pointer; font-size: 15px; }
+  .tabs button.active { background: #8b6f47; color: white; }
+  .card { background: white; border-radius: 12px; padding: 20px;
+    margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-bottom: 10px; }
+  label { display: flex; flex-direction: column; font-size: 13px;
+    color: #666; gap: 4px; }
+  select, input { padding: 8px 10px; border: 1px solid #ccc;
+    border-radius: 6px; font-size: 14px; }
+  select:disabled { background: #f0f0f0; color: #999; cursor: not-allowed; }
+  button.primary { background: #8b6f47; color: white; border: none;
+    padding: 10px 18px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+  button.danger { background: #c0392b; color: white; border: none;
+    padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 10px; border-bottom: 1px solid #eee; text-align: left; font-size: 14px; }
+  th { background: #faf6f0; color: #4a3f35; }
+  .badge { padding: 3px 8px; border-radius: 12px; font-size: 12px; }
+  .s-new { background: #fff3cd; } .s-work { background: #cce5ff; }
+  .s-done { background: #d4edda; } .s-sent { background: #e2d9f3; }
+  .stat { display: inline-block; margin: 6px 10px 6px 0; padding: 10px 16px;
+    background: #faf6f0; border-radius: 8px; }
+  .stat b { font-size: 20px; color: #8b6f47; }
+  .item-row { display: flex; gap: 10px; margin-bottom: 8px; align-items: end; flex-wrap: wrap; }
+
+  .dash-table td { vertical-align: middle; }
+  .dash-table tr.done-row { background: #eaf6ea; color: #6b8f6b; }
+  .dash-table tr.done-row b { color: #4a8a4a; }
+  .qty-input { width: 70px; padding: 6px 8px; }
+  .plus-btn { background: #4a8a4a; color: white; border: none;
+    padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+  .plus-btn:hover { background: #3d7a3d; }
+  .reset-btn { background: #ddd; color: #555; border: none;
+    padding: 4px 8px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+  .remain-big { font-size: 18px; color: #c0392b; }
+  .remain-big.zero { color: #4a8a4a; }
+
+  .group-header td {
+    background: #4a3f35; color: white; font-weight: 600;
+    padding: 8px 10px; font-size: 14px;
+  }
+  .group-header .group-total { float: right; font-weight: 400; opacity: .9; }
+
+  .aroma-header td {
+    background: #f0e8dc; color: #4a3f35;
+    padding: 8px 10px 8px 24px; font-size: 14px;
+    border-bottom: 1px solid #e0d5c5;
+  }
+  .aroma-header .aroma-name { font-weight: 700; font-size: 15px; }
+  .aroma-header .aroma-total { float: right; display: flex; gap: 12px; align-items: center; }
+  .aroma-header .tag-big { font-size: 15px; font-weight: 700; }
+  .aroma-header .tag-need { color: #6b5a3e; }
+  .aroma-header .tag-remain { color: #c0392b; }
+  .aroma-header .tag-remain.zero { color: #4a8a4a; }
+  .aroma-header .done-all-btn { background: #4a8a4a; color: white; border: none;
+    padding: 4px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+  .aroma-header .done-all-btn:hover { background: #3d7a3d; }
+  .aroma-header .done-all-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+  .orders-chip { font-size: 12px; color: #888; }
+  .design-tag { display: inline-block; padding: 2px 8px; border-radius: 10px;
+    font-size: 12px; background: #f0e8dc; color: #6b5a3e; }
+  .design-tag.ng { background: #e6f0e6; color: #4a7a4a; }
+
+  .form-summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .form-chip { background: #faf6f0; border-radius: 8px; padding: 8px 14px;
+    font-size: 13px; color: #4a3f35; }
+  .form-chip b { font-size: 15px; }
+  .form-chip .rem { color: #c0392b; font-weight: 600; }
+  .form-chip .rem.zero { color: #4a8a4a; }
+
+  .dash-controls { display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
+    margin-bottom: 12px; font-size: 14px; color: #4a3f35; }
+  .dash-controls label { flex-direction: row; align-items: center; gap: 6px; color: #4a3f35; }
+  .dash-controls input[type=checkbox] { width: 18px; height: 18px; cursor: pointer; }
+
+  .bulk-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    padding: 10px 14px; background: #faf6f0; border-radius: 8px; margin-bottom: 12px;
+    font-size: 14px; }
+  .bulk-bar .count { font-weight: 600; color: #4a3f35; }
+  .bulk-bar button:disabled { opacity: .4; cursor: not-allowed; }
+  .orders-table tr.selected { background: #fff7e6; }
+  .orders-table input[type=checkbox] { width: 18px; height: 18px; cursor: pointer; }
+  .bulk-status-select { padding: 6px 8px; font-size: 13px; }
+
+  .rec-intro { color:#888; font-size:13px; margin-bottom: 16px; }
+  .rec-empty { color:#888; padding: 20px 0; }
+
+  .fill-block { background: #fff; border-radius: 10px; padding: 14px;
+    margin-bottom: 14px; border: 1px solid #e0d5c5; }
+  .fill-block-title { font-size: 15px; font-weight: 700; color: #4a3f35;
+    margin-bottom: 10px; display: flex; justify-content: space-between; align-items: baseline; }
+  .fill-block-title .cap { font-size: 13px; font-weight: 400; color: #6b5a3e; }
+  .fill-warning { background: #fff3cd; color: #856404; padding: 8px 12px;
+    border-radius: 6px; font-size: 13px; margin-bottom: 10px; }
+  .fill-cycle { display: flex; gap: 10px; align-items: baseline;
+    padding: 8px 0; border-bottom: 1px dashed #e0d5c5; font-size: 14px; flex-wrap: wrap; }
+  .fill-cycle:last-child { border-bottom: none; }
+  .fill-cycle .cycle-num { font-weight: 700; color: #8b6f47; min-width: 90px; }
+  .fill-cycle .fill-items { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
+  .fill-chip { background: #f0e8dc; border-radius: 6px; padding: 3px 8px;
+    font-size: 13px; color: #4a3f35; }
+  .fill-chip .cnt { font-weight: 700; }
+  .fill-chip .sub { color: #888; font-size: 11px; }
+  .fill-cycle .cycle-total { font-weight: 600; color: #4a3f35; }
+  .fill-free { color: #4a8a4a; font-size: 13px; margin-top: 6px; }
+
+  .sync-status { font-size: 12px; color: #888; margin-bottom: 10px; }
+  .sync-status.error { color: #c0392b; }
+  .sync-status.ok { color: #4a8a4a; }
+</style>
+</head>
+<body>
+<h1>🌸 Учёт заказов — Флорентийское саше</h1>
+<div class="sync-status" id="syncStatus">Подключение к облаку…</div>
+
+<div class="tabs">
+  <button data-tab="new" class="active">➕ Новый заказ</button>
+  <button data-tab="orders">📋 Заказы</button>
+  <button data-tab="dash">📊 Что делать</button>
+  <button data-tab="rec">🧭 Рекомендации</button>
+</div>
+
+<div id="tab-new" class="card">
+  <h3>Добавить заказ</h3>
+  <div class="row">
+    <label>Клиент / номер<input id="client" placeholder="напр. Мария #12"></label>
+    <label>Дата<input id="date" type="date"></label>
+  </div>
+  <div id="items"></div>
+  <button class="primary" onclick="addItemRow()">+ Добавить позицию</button>
+  <button class="primary" style="background:#4a3f35" onclick="saveOrder()">Сохранить заказ</button>
+</div>
+
+<div id="tab-orders" class="card" style="display:none">
+  <h3>Список заказов</h3>
+  <div id="ordersList"></div>
+</div>
+
+<div id="tab-dash" class="card" style="display:none">
+  <h3>Общий список к производству</h3>
+  <p style="color:#888;font-size:13px">
+    Одна строка = один вид саше (упаковка + аромат + дизайн).
+    Внутри формы строки сгруппированы по аромату — в заголовке аромата крупно
+    видно <b>ВСЕГО</b> и <b>осталось</b>.
+  </p>
+  <div id="dashboard"></div>
+</div>
+
+<div id="tab-rec" class="card" style="display:none">
+  <h3>🧭 Рекомендации по производству</h3>
+  <p class="rec-intro">
+    <b>Приоритет — по дате заказа</b> (раньше создан → делаем раньше).
+    Заливки заполняются по порядку ароматов: сначала старые, потом новые.
+    Если аромат не влез целиком — остаток переносится в следующую заливку.
+  </p>
+  <div id="recommendations"></div>
+</div>
+
+<script type="module">
+// --- Supabase ---
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+const SUPABASE_URL = 'https://dmdskiuzztayutvedbtz.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_pJrVfSxG3JbL5lyisCQBXQ_QD2OMMsT';
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const FORMS = ['круг','овал','прямоугольник','7 сердечек'];
+const PACKS = ['белая','крафт'];
+const AROMA = ['апельсин','банан','баунти','клубника','лаванда','мёд','миндаль','сирень'];
+const DESIGNS = ['цветочный','новогодний'];
+const STATUS = { new:'новый', work:'в работе', done:'готов', sent:'отправлен' };
+const PACK_BY_FORM = { '7 сердечек': 'крафт' };
+const FORM_CAPACITY = { 'круг': 6, 'овал': 6, 'прямоугольник': 6, '7 сердечек': 4 };
+
+let orders = [];
+let progress = {};
+let selected = new Set();
+let hideDone = false;
+
+function comboKey(f, p, a, d) { return `${f}|${p}|${a}|${d}`; }
+function orderTime(o) {
+  const t = Date.parse(o.date);
+  return isNaN(t) ? o.id : t;
+}
+
+function setSyncStatus(text, cls) {
+  const el = document.getElementById('syncStatus');
+  el.textContent = text;
+  el.className = 'sync-status ' + (cls || '');
+}
+
+// --- Загрузка из Supabase ---
+async function loadAll() {
+  try {
+    const [{ data: oData, error: oErr }, { data: pData, error: pErr }] =
+      await Promise.all([
+        supabase.from('orders').select('*').order('id', { ascending: false }),
+        supabase.from('progress').select('*')
+      ]);
+    if (oErr) throw oErr;
+    if (pErr) throw pErr;
+    orders = oData || [];
+    progress = {};
+    (pData || []).forEach(r => { progress[r.combo_key] = r.done; });
+    setSyncStatus('✓ Синхронизировано с облаком', 'ok');
+    renderAll();
+  } catch (e) {
+    console.error(e);
+    setSyncStatus('Ошибка синхронизации: ' + e.message, 'error');
+  }
+}
+
+function renderAll() {
+  renderOrders();
+  renderDashboard();
+  renderRecommendations();
+}
+
+// --- Заказ ---
+function addItemRow(form, pack, aroma, design, qty) {
+  const div = document.createElement('div');
+  div.className = 'item-row';
+  const curForm = form || FORMS[0];
+  const curPack = pack || 'крафт';
+  const curAroma = aroma || AROMA[0];
+  const curDesign = design || 'цветочный';
+  const curQty = (qty === undefined) ? 1 : qty;
+  const opt = (arr, sel) => arr.map(x =>
+    `<option ${x===sel?'selected':''}>${x}</option>`).join('');
+  div.innerHTML = `
+    <label>Форма<select class="f">${opt(FORMS, curForm)}</select></label>
+    <label>Упаковка<select class="p">${opt(PACKS, curPack)}</select></label>
+    <label>Аромат<select class="a">${opt(AROMA, curAroma)}</select></label>
+    <label>Дизайн<select class="d">${opt(DESIGNS, curDesign)}</select></label>
+    <label>Кол-во<input class="q" type="number" min="1" value="${curQty}" style="width:90px"></label>
+    <button class="danger" onclick="this.parentElement.remove()">✕</button>
+  `;
+  document.getElementById('items').appendChild(div);
+  const fSel = div.querySelector('.f');
+  const pSel = div.querySelector('.p');
+  applyPackLock(fSel, pSel);
+  fSel.addEventListener('change', () => applyPackLock(fSel, pSel));
+}
+function applyPackLock(formSel, packSel) {
+  const fixed = PACK_BY_FORM[formSel.value];
+  if (fixed) { packSel.value = fixed; packSel.disabled = true; }
+  else { packSel.disabled = false; }
+}
+
+window.saveOrder = async function () {
+  const rows = [...document.querySelectorAll('#items .item-row')];
+  if (!rows.length) return alert('Добавьте хотя бы одну позицию');
+  const items = rows.map(r => {
+    const form = r.querySelector('.f').value;
+    const pack = PACK_BY_FORM[form] || r.querySelector('.p').value;
+    return {
+      form, pack,
+      aroma: r.querySelector('.a').value,
+      design: r.querySelector('.d').value,
+      qty: +r.querySelector('.q').value || 0
+    };
+  }).filter(i => i.qty > 0);
+  if (!items.length) return alert('Количество должно быть > 0');
+
+  const newOrder = {
+    id: Date.now(),
+    client: document.getElementById('client').value || '—',
+    date: document.getElementById('date').value || new Date().toISOString().slice(0,10),
+    status: 'new',
+    items
+  };
+  try {
+    const { error } = await supabase.from('orders').insert([newOrder]);
+    if (error) throw error;
+    orders.unshift(newOrder);
+    document.getElementById('client').value = '';
+    document.getElementById('items').innerHTML = '';
+    addItemRow();
+    alert('Заказ сохранён ✅');
+    renderAll();
+  } catch (e) {
+    alert('Ошибка сохранения: ' + e.message);
+  }
+};
+
+// --- Список заказов ---
+function renderOrders() {
+  const cont = document.getElementById('ordersList');
+  if (!orders.length) {
+    selected.clear();
+    cont.innerHTML = '<p style="color:#888">Заказов пока нет</p>';
+    return;
+  }
+  const ids = new Set(orders.map(o=>o.id));
+  [...selected].forEach(id => { if (!ids.has(id)) selected.delete(id); });
+  const allSelected = orders.length > 0 && selected.size === orders.length;
+
+  cont.innerHTML = `
+    <div class="bulk-bar">
+      <span class="count">Выбрано: ${selected.size}</span>
+      <button class="danger" id="bulkDel"
+        ${selected.size===0?'disabled':''}
+        onclick="bulkDelete()">Удалить выбранные</button>
+      <span style="color:#888">|</span>
+      <label style="flex-direction:row;align-items:center;gap:6px;color:#4a3f35">
+        Статус выбранным:
+        <select id="bulkStatus" class="bulk-status-select" ${selected.size===0?'disabled':''}>
+          ${Object.entries(STATUS).map(([k,v]) =>
+            `<option value="${k}">${v}</option>`).join('')}
+        </select>
+      </label>
+      <button class="primary" style="padding:6px 12px;font-size:13px"
+        ${selected.size===0?'disabled':''}
+        onclick="bulkStatus()">Применить</button>
+    </div>
+    <table class="orders-table">
+      <tr>
+        <th style="width:36px">
+          <input type="checkbox" id="selAll"
+            ${allSelected?'checked':''}
+            onchange="toggleAll(this.checked)">
+        </th>
+        <th>Дата</th><th>Клиент</th><th>Позиции</th><th>Статус</th><th></th>
+      </tr>
+      ${orders.map(o => `
+        <tr class="${selected.has(o.id)?'selected':''}">
+          <td>
+            <input type="checkbox"
+              ${selected.has(o.id)?'checked':''}
+              onchange="toggleOne(${o.id}, this.checked)">
+          </td>
+          <td>${o.date}</td>
+          <td>${o.client}</td>
+          <td>${o.items.map(i =>
+            `${i.qty} шт • ${i.form} • ${i.pack} • ${i.aroma} • ${i.design}`).join('<br>')}</td>
+          <td>
+            <select onchange="setStatus(${o.id}, this.value)" class="badge s-${o.status}">
+              ${Object.entries(STATUS).map(([k,v]) =>
+                `<option value="${k}" ${o.status===k?'selected':''}>${v}</option>`).join('')}
+            </select>
+          </td>
+          <td><button class="danger" onclick="delOrder(${o.id})">Удалить</button></td>
+        </tr>`).join('')}
+    </table>`;
+}
+
+window.toggleOne = (id, checked) => {
+  if (checked) selected.add(id); else selected.delete(id);
+  renderOrders();
+};
+window.toggleAll = (checked) => {
+  if (checked) orders.forEach(o => selected.add(o.id));
+  else selected.clear();
+  renderOrders();
+};
+
+window.bulkDelete = async () => {
+  if (selected.size === 0) return;
+  if (!confirm(`Удалить ${selected.size} заказ(ов)? Это действие необратимо.`)) return;
+  const ids = [...selected];
+  try {
+    const { error } = await supabase.from('orders').delete().in('id', ids);
+    if (error) throw error;
+    orders = orders.filter(o => !selected.has(o.id));
+    selected.clear();
+    renderAll();
+  } catch (e) { alert('Ошибка удаления: ' + e.message); }
+};
+
+window.bulkStatus = async () => {
+  if (selected.size === 0) return;
+  const s = document.getElementById('bulkStatus').value;
+  const ids = [...selected];
+  try {
+    const { error } = await supabase.from('orders').update({ status: s }).in('id', ids);
+    if (error) throw error;
+    orders.forEach(o => { if (selected.has(o.id)) o.status = s; });
+    renderAll();
+  } catch (e) { alert('Ошибка обновления: ' + e.message); }
+};
+
+window.setStatus = async (id, s) => {
+  try {
+    const { error } = await supabase.from('orders').update({ status: s }).eq('id', id);
+    if (error) throw error;
+    orders.find(o=>o.id===id).status = s;
+    renderAll();
+  } catch (e) { alert('Ошибка: ' + e.message); }
+};
+
+window.delOrder = async (id) => {
+  if (!confirm('Удалить заказ?')) return;
+  try {
+    const { error } = await supabase.from('orders').delete().eq('id', id);
+    if (error) throw error;
+    orders = orders.filter(o=>o.id!==id);
+    selected.delete(id);
+    renderAll();
+  } catch (e) { alert('Ошибка: ' + e.message); }
+};
+
+// --- Дашборд ---
+function renderDashboard() {
+  const active = orders.filter(o => ['new','work'].includes(o.status));
+  const agg = {};
+  active.forEach(o => o.items.forEach(i => {
+    const key = comboKey(i.form, i.pack, i.aroma, i.design);
+    if (!agg[key]) agg[key] = { need: 0, orderIds: new Set() };
+    agg[key].need += i.qty;
+    agg[key].orderIds.add(o.id);
+  }));
+
+  Object.keys(agg).forEach(k => {
+    if (progress[k] && progress[k] > agg[k].need) progress[k] = agg[k].need;
+  });
+
+  const rows = Object.entries(agg).map(([k, v]) => {
+    const [form, pack, aroma, design] = k.split('|');
+    const done = progress[k] || 0;
+    return {
+      key: k, form, pack, aroma, design,
+      need: v.need, done, remain: v.need - done,
+      orderCount: v.orderIds.size
+    };
+  });
+
+  const cont = document.getElementById('dashboard');
+  if (!rows.length) { cont.innerHTML = '<p style="color:#888">Нет активных заказов</p>'; return; }
+
+  const totalNeed = rows.reduce((s,r)=>s+r.need,0);
+  const totalDone = rows.reduce((s,r)=>s+r.done,0);
+  const totalRemain = totalNeed - totalDone;
+
+  const byForm = {};
+  rows.forEach(r => {
+    byForm[r.form] = byForm[r.form] || {};
+    byForm[r.form][r.aroma] = byForm[r.form][r.aroma] || [];
+    byForm[r.form][r.aroma].push(r);
+  });
+  const formOrder = FORMS.filter(f => byForm[f]);
+
+  let summaryHtml = '<div class="form-summary">';
+  formOrder.forEach(form => {
+    const list = Object.values(byForm[form]).flat();
+    const need = list.reduce((s,r)=>s+r.need,0);
+    const remain = list.reduce((s,r)=>s+r.remain,0);
+    summaryHtml += `<div class="form-chip">
+      ${form}: <b>${need}</b>
+      <span class="rem ${remain===0?'zero':''}">(ост. ${remain})</span>
+    </div>`;
+  });
+  summaryHtml += '</div>';
+
+  let html = `
+    <div class="stat">Нужно всего: <b>${totalNeed}</b></div>
+    <div class="stat">Сделано: <b style="color:#4a8a4a">${totalDone}</b></div>
+    <div class="stat">Осталось: <b style="color:#c0392b">${totalRemain}</b></div>
+    <div class="stat">Видов саше: <b>${rows.length}</b></div>
+    ${summaryHtml}
+    <div class="dash-controls">
+      <label>
+        <input type="checkbox" ${hideDone?'checked':''}
+          onchange="setHideDone(this.checked)">
+        Скрыть выполненные (остаток 0)
+      </label>
+    </div>
+    <table class="dash-table">
+      <tr>
+        <th>Упаковка</th><th>Аромат</th><th>Дизайн</th>
+        <th>Нужно</th><th>Сделано</th><th>Осталось</th>
+        <th>Отметить</th><th></th>
+      </tr>`;
+
+  formOrder.forEach(form => {
+    const aromaMap = byForm[form];
+    const formRows = Object.values(aromaMap).flat();
+    const formNeed = formRows.reduce((s,r)=>s+r.need,0);
+    const formDone = formRows.reduce((s,r)=>s+r.done,0);
+    const formRemain = formRows.reduce((s,r)=>s+r.remain,0);
+
+    const aromaOrder = AROMA.filter(a => aromaMap[a]);
+    const visibleAromas = hideDone
+      ? aromaOrder.filter(a => aromaMap[a].some(r => r.remain > 0))
+      : aromaOrder;
+    if (hideDone && visibleAromas.length === 0) return;
+
+    html += `
+      <tr class="group-header">
+        <td colspan="8">
+          ${form}
+          <span class="group-total">
+            нужно ${formNeed} · сделано ${formDone} · осталось ${formRemain}
+          </span>
+        </td>
+      </tr>`;
+
+    visibleAromas.forEach(aroma => {
+      const list = aromaMap[aroma].sort((a,b) => {
+        const da = DESIGNS.indexOf(a.design) - DESIGNS.indexOf(b.design);
+        if (da !== 0) return da;
+        return (a.remain === 0) - (b.remain === 0) || b.remain - a.remain;
+      });
+      const aromaNeed = list.reduce((s,r)=>s+r.need,0);
+      const aromaDone = list.reduce((s,r)=>s+r.done,0);
+      const aromaRemain = list.reduce((s,r)=>s+r.remain,0);
+      const aromaKey = `${form}|${aroma}`;
+      const allDone = aromaRemain === 0;
+
+      html += `
+        <tr class="aroma-header">
+          <td colspan="8">
+            <span class="aroma-name">${aroma}</span>
+            <span class="aroma-total">
+              <span class="tag-big tag-need">ВСЕГО ${aromaNeed}</span>
+              <span class="tag-big tag-remain ${allDone?'zero':''}">
+                ${allDone ? '✓ готово' : `осталось ${aromaRemain}`}
+              </span>
+              <button class="done-all-btn"
+                ${allDone?'disabled':''}
+                onclick="markAllDone('${aromaKey}')"
+                title="Отметить весь аромат как сделанный">
+                ✓ Готово
+              </button>
+            </span>
+          </td>
+        </tr>`;
+
+      list.forEach(r => {
+        if (hideDone && r.remain === 0) return;
+        const doneClass = r.remain === 0 ? 'done-row' : '';
+        const chip = r.orderCount > 1
+          ? `<span class="orders-chip">из ${r.orderCount} заказов</span>` : '';
+        const designClass = r.design === 'новогодний' ? 'ng' : '';
+        html += `
+          <tr class="${doneClass}">
+            <td>${r.pack}</td>
+            <td style="color:#aaa;font-size:12px">${r.aroma} ${chip}</td>
+            <td><span class="design-tag ${designClass}">${r.design}</span></td>
+            <td>${r.need}</td>
+            <td><b>${r.done}</b></td>
+            <td><b class="remain-big ${r.remain===0?'zero':''}">${r.remain}</b></td>
+            <td>
+              <input class="qty-input" type="number" min="1" max="${r.remain || 1}"
+                     value="1" id="in-${r.key}">
+              <button class="plus-btn"
+                onclick="markDone('${r.key}', document.getElementById('in-${r.key}').value)">
+                + Сделано
+              </button>
+            </td>
+            <td>
+              ${r.done > 0 ?
+                `<button class="reset-btn" onclick="resetDone('${r.key}')">сброс</button>`
+                : ''}
+            </td>
+          </tr>`;
+      });
+    });
+  });
+
+  html += '</table>';
+  if (totalRemain === 0) {
+    html += '<p style="margin-top:16px;color:#4a8a4a;font-weight:600">✅ Всё сделано по активным заказам!</p>';
+  }
+  cont.innerHTML = html;
+}
+
+window.setHideDone = (v) => { hideDone = v; renderDashboard(); };
+
+// --- Сохранение прогресса в Supabase ---
+async function saveProgressKey(key, value) {
+  try {
+    const { error } = await supabase.from('progress').upsert(
+      { combo_key: key, done: value, updated_at: new Date().toISOString() },
+      { onConflict: 'combo_key' }
+    );
+    if (error) throw error;
+  } catch (e) {
+    alert('Ошибка сохранения прогресса: ' + e.message);
+  }
+}
+
+window.markDone = async (key, qtyStr) => {
+  const qty = +qtyStr || 0;
+  if (qty <= 0) return;
+  const active = orders.filter(o => ['new','work'].includes(o.status));
+  let need = 0;
+  active.forEach(o => o.items.forEach(i => {
+    if (comboKey(i.form, i.pack, i.aroma, i.design) === key) need += i.qty;
+  }));
+  const cur = progress[key] || 0;
+  const newVal = Math.min(need, cur + qty);
+  progress[key] = newVal;
+  renderDashboard();
+  await saveProgressKey(key, newVal);
+};
+
+window.resetDone = async (key) => {
+  delete progress[key];
+  renderDashboard();
+  try {
+    const { error } = await supabase.from('progress').delete().eq('combo_key', key);
+    if (error) throw error;
+  } catch (e) { alert('Ошибка сброса: ' + e.message); }
+};
+
+window.markAllDone = async (aromaKey) => {
+  const [form, aroma] = aromaKey.split('|');
+  const active = orders.filter(o => ['new','work'].includes(o.status));
+  const needByKey = {};
+  active.forEach(o => o.items.forEach(i => {
+    if (i.form === form && i.aroma === aroma) {
+      const k = comboKey(i.form, i.pack, i.aroma, i.design);
+      needByKey[k] = (needByKey[k] || 0) + i.qty;
+    }
+  }));
+  const upserts = Object.entries(needByKey).map(([k, need]) => {
+    progress[k] = need;
+    return { combo_key: k, done: need, updated_at: new Date().toISOString() };
+  });
+  renderDashboard();
+  try {
+    const { error } = await supabase.from('progress').upsert(upserts, { onConflict: 'combo_key' });
+    if (error) throw error;
+  } catch (e) { alert('Ошибка: ' + e.message); }
+};
+
+// --- Рекомендации ---
+function renderRecommendations() {
+  const active = orders.filter(o => ['new','work'].includes(o.status));
+  const cont = document.getElementById('recommendations');
+
+  const agg = {};
+  active.forEach(o => o.items.forEach(i => {
+    const k = comboKey(i.form, i.pack, i.aroma, i.design);
+    if (!agg[k]) agg[k] = { need: 0, done: 0, orderIds: new Set(), earliestTs: Infinity };
+    agg[k].need += i.qty;
+    agg[k].orderIds.add(o.id);
+    const ts = orderTime(o);
+    if (ts < agg[k].earliestTs) agg[k].earliestTs = ts;
+  }));
+
+  Object.entries(agg).forEach(([k, v]) => {
+    v.done = progress[k] || 0;
+    v.remain = v.need - v.done;
+  });
+
+  const byForm = {};
+  Object.entries(agg).forEach(([k, v]) => {
+    if (v.remain <= 0) return;
+    const [form, pack, aroma, design] = k.split('|');
+    if (!byForm[form]) byForm[form] = {};
+    if (!byForm[form][aroma]) byForm[form][aroma] = {
+      remain: 0, earliestTs: Infinity, combos: []
+    };
+    const a = byForm[form][aroma];
+    a.remain += v.remain;
+    if (v.earliestTs < a.earliestTs) a.earliestTs = v.earliestTs;
+    a.combos.push({ pack, design, remain: v.remain, need: v.need, done: v.done });
+  });
+
+  const formOrder = FORMS.filter(f => byForm[f]);
+  if (!formOrder.length) {
+    cont.innerHTML = '<p class="rec-empty">✅ Нет активных позиций для производства</p>';
+    return;
+  }
+
+  let html = '';
+  formOrder.forEach(form => {
+    const aromaMap = byForm[form];
+    const cap = FORM_CAPACITY[form] || 1;
+
+    const aromas = Object.entries(aromaMap).sort((a, b) => {
+      if (a[1].earliestTs !== b[1].earliestTs) return a[1].earliestTs - b[1].earliestTs;
+      if (a[1].remain !== b[1].remain) return b[1].remain - a[1].remain;
+      return a[0].localeCompare(b[0]);
+    });
+
+    const totalNeed = aromas.reduce((s, [,v]) => s + v.remain, 0);
+    const totalCycles = Math.ceil(totalNeed / cap);
+
+    html += `<div class="fill-block">
+      <div class="fill-block-title">
+        <span>${form}</span>
+        <span class="cap">форм: ${cap} · нужно ${totalNeed} шт → ${totalCycles} заливк(и)</span>
+      </div>`;
+
+    if (totalNeed > cap) {
+      html += `<div class="fill-warning">
+        Изделий больше, чем форм (${totalNeed} > ${cap}) — потребуется ${totalCycles} заливки.
+        Заливки заполняются по порядку ароматов (сначала старые заказы).
+      </div>`;
+    }
+
+    const cycles = [];
+    let currentCycle = { items: [], used: 0 };
+    let queue = aromas.map(([aroma, v]) => ({
+      aroma, remain: v.remain, combos: v.combos.slice()
+    }));
+
+    while (queue.length) {
+      const head = queue[0];
+      const space = cap - currentCycle.used;
+      if (space <= 0) {
+        cycles.push(currentCycle);
+        currentCycle = { items: [], used: 0 };
+        continue;
+      }
+      const take = Math.min(space, head.remain);
+      currentCycle.items.push({
+        aroma: head.aroma,
+        count: take,
+        combos: head.combos
+      });
+      currentCycle.used += take;
+      head.remain -= take;
+      if (head.remain <= 0) queue.shift();
+    }
+    if (currentCycle.items.length) cycles.push(currentCycle);
+
+    cycles.forEach((cycle, idx) => {
+      html += `<div class="fill-cycle">
+        <span class="cycle-num">Заливка ${idx+1}</span>
+        <span class="fill-items">`;
+      cycle.items.forEach(it => {
+        const details = it.combos.map(c =>
+          `${c.pack}·${c.design}:${c.remain}`).join(', ');
+        html += `<span class="fill-chip">
+          <span class="cnt">${it.count}× ${it.aroma}</span>
+          <span class="sub">(${details})</span>
+        </span>`;
+      });
+      html += `</span>
+        <span class="cycle-total">${cycle.used} / ${cap} форм</span>
+      </div>`;
+    });
+
+    html += `</div>`;
+  });
+
+  cont.innerHTML = html;
+}
+
+// --- Табы ---
+document.querySelectorAll('.tabs button').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    ['new','orders','dash','rec'].forEach(t =>
+      document.getElementById('tab-'+t).style.display = (t===b.dataset.tab)?'block':'none');
+    if (b.dataset.tab==='orders') renderOrders();
+    if (b.dataset.tab==='dash') renderDashboard();
+    if (b.dataset.tab==='rec') renderRecommendations();
+  };
+});
+
+// --- Автообновление раз в 15 секунд ---
+setInterval(loadAll, 15000);
+
+// --- Инициализация ---
+addItemRow();
+document.getElementById('date').value = new Date().toISOString().slice(0,10);
+loadAll();
+</script>
+</body>
+</html>
