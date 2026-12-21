@@ -56,25 +56,20 @@
   }
   .group-header .group-total { float: right; font-weight: 400; opacity: .9; }
 
-  /* === УСИЛЕННЫЙ ЗАГОЛОВОК АРОМАТА === */
+  /* === заголовок аромата: возвращён прошлый (светлый) вид === */
   .aroma-header td {
-    background: #6b5a3e; color: #fff;
-    padding: 10px 12px 10px 28px; font-size: 15px;
-    border-bottom: 2px solid #4a3f35;
-    border-left: 6px solid #d4a24c;
+    background: #f0e8dc; color: #4a3f35;
+    padding: 8px 10px 8px 24px; font-size: 14px;
+    border-bottom: 1px solid #e0d5c5;
   }
-  .aroma-header .aroma-name {
-    font-weight: 800; font-size: 17px; letter-spacing: .5px;
-    text-transform: uppercase;
-  }
-  .aroma-header .aroma-total { float: right; display: flex; gap: 14px; align-items: center; }
+  .aroma-header .aroma-name { font-weight: 700; font-size: 15px; }
+  .aroma-header .aroma-total { float: right; display: flex; gap: 12px; align-items: center; }
   .aroma-header .tag-big { font-size: 15px; font-weight: 700; }
-  .aroma-header .tag-need { color: #f0e8dc; }
-  .aroma-header .tag-remain { color: #ffd6a0; }
-  .aroma-header .tag-remain.zero { color: #b8e6b8; }
+  .aroma-header .tag-need { color: #6b5a3e; }
+  .aroma-header .tag-remain { color: #c0392b; }
+  .aroma-header .tag-remain.zero { color: #4a8a4a; }
   .aroma-header .done-all-btn { background: #4a8a4a; color: white; border: none;
-    padding: 5px 12px; border-radius: 6px; cursor: pointer; font-size: 12px;
-    font-weight: 600; }
+    padding: 4px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; }
   .aroma-header .done-all-btn:hover { background: #3d7a3d; }
   .aroma-header .done-all-btn:disabled { opacity: .4; cursor: not-allowed; }
 
@@ -95,7 +90,7 @@
   .dash-controls label { flex-direction: row; align-items: center; gap: 6px; color: #4a3f35; }
   .dash-controls input[type=checkbox] { width: 18px; height: 18px; cursor: pointer; }
 
-  /* настройка форм */
+  /* настройка форм — теперь в рекомендациях */
   .form-settings { background: #faf6f0; border-radius: 10px; padding: 14px;
     margin-bottom: 16px; border: 1px solid #e0d5c5; }
   .form-settings h4 { margin: 0 0 10px; color: #4a3f35; font-size: 15px; }
@@ -219,7 +214,7 @@ let orders = [];
 let progress = {};
 let selected = new Set();
 let hideDone = false;
-let formCapacity = { ...DEFAULT_CAPACITY }; // актуальные формы
+let formCapacity = { ...DEFAULT_CAPACITY };
 
 function comboKey(f, p, a, d) { return `${f}|${p}|${a}|${d}`; }
 function orderTime(o) { const t = Date.parse(o.date); return isNaN(t) ? o.id : t; }
@@ -559,7 +554,7 @@ window.saveFormCapacity = async function () {
   }
 };
 
-// --- Дашборд ---
+// --- Дашборд (без настроек форм) ---
 function renderDashboard() {
   const active = orders.filter(o => ['new','work'].includes(o.status));
   const agg = {};
@@ -585,29 +580,7 @@ function renderDashboard() {
   });
 
   const cont = document.getElementById('dashboard');
-
-  // Настройка количества форм — всегда сверху
-  let settingsHtml = `
-    <div class="form-settings">
-      <h4>⚙ Количество форм в наличии</h4>
-      <div class="row">
-        ${FORMS.map(f => `
-          <label>${f}
-            <input class="form-cap-input" data-form="${f}" type="number" min="1"
-              value="${formCapacity[f] || 1}">
-          </label>`).join('')}
-        <button class="primary" style="padding:8px 14px" onclick="saveFormCapacity()">
-          Сохранить
-        </button>
-        <span class="save-msg" id="formCapMsg"></span>
-      </div>
-      <small style="color:#888">Используется в рекомендациях для расчёта заливок</small>
-    </div>`;
-
-  if (!rows.length) {
-    cont.innerHTML = settingsHtml + '<p style="color:#888">Нет активных заказов</p>';
-    return;
-  }
+  if (!rows.length) { cont.innerHTML = '<p style="color:#888">Нет активных заказов</p>'; return; }
 
   const totalNeed = rows.reduce((s,r)=>s+r.need,0);
   const totalDone = rows.reduce((s,r)=>s+r.done,0);
@@ -633,7 +606,7 @@ function renderDashboard() {
   });
   summaryHtml += '</div>';
 
-  let html = settingsHtml + `
+  let html = `
     <div class="stat">Нужно всего: <b>${totalNeed}</b></div>
     <div class="stat">Сделано: <b style="color:#4a8a4a">${totalDone}</b></div>
     <div class="stat">Осталось: <b style="color:#c0392b">${totalRemain}</b></div>
@@ -808,7 +781,7 @@ window.markAllDone = async (aromaKey) => {
   } catch (e) { alert('Ошибка: ' + e.message); }
 };
 
-// --- Рекомендации (используют актуальные formCapacity) ---
+// --- Рекомендации (с настройкой количества форм) ---
 function renderRecommendations() {
   const active = orders.filter(o => ['new','work'].includes(o.status));
   const cont = document.getElementById('recommendations');
@@ -842,13 +815,31 @@ function renderRecommendations() {
     a.combos.push({ pack, design, remain: v.remain, need: v.need, done: v.done });
   });
 
+  // Настройка количества форм — сверху
+  const settingsHtml = `
+    <div class="form-settings">
+      <h4>⚙ Количество форм в наличии</h4>
+      <div class="row">
+        ${FORMS.map(f => `
+          <label>${f}
+            <input class="form-cap-input" data-form="${f}" type="number" min="1"
+              value="${formCapacity[f] || 1}">
+          </label>`).join('')}
+        <button class="primary" style="padding:8px 14px" onclick="saveFormCapacity()">
+          Сохранить
+        </button>
+        <span class="save-msg" id="formCapMsg"></span>
+      </div>
+      <small style="color:#888">Используется для расчёта заливок ниже</small>
+    </div>`;
+
   const formOrder = FORMS.filter(f => byForm[f]);
   if (!formOrder.length) {
-    cont.innerHTML = '<p class="rec-empty">✅ Нет активных позиций для производства</p>';
+    cont.innerHTML = settingsHtml + '<p class="rec-empty">✅ Нет активных позиций для производства</p>';
     return;
   }
 
-  let html = '';
+  let html = settingsHtml;
   formOrder.forEach(form => {
     const aromaMap = byForm[form];
     const cap = formCapacity[form] || 1;
