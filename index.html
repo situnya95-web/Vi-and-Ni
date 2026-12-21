@@ -98,12 +98,19 @@
   .orders-table input[type=checkbox] { width: 18px; height: 18px; cursor: pointer; }
   .bulk-status-select { padding: 6px 8px; font-size: 13px; }
 
-  /* зеленая подсветка сделанных заказов */
-  .orders-table tr.order-done { background: #d4edda; }
-  .orders-table tr.order-done td { color: #155724; }
+  /* === подсветка готовности === */
+  .orders-table tr.order-done { background: #d4edda !important; }
+  .orders-table tr.order-done td { color: #155724 !important; }
+  .orders-table tr.order-partial { background: #fffbe6; }
   .done-badge { display: inline-block; margin-left: 6px; padding: 2px 8px;
     background: #4a8a4a; color: white; border-radius: 10px; font-size: 11px;
     font-weight: 600; }
+  .part-badge { display: inline-block; margin-left: 6px; padding: 2px 8px;
+    background: #f0ad4e; color: white; border-radius: 10px; font-size: 11px;
+    font-weight: 600; }
+  .item-line { display: block; padding: 1px 0; }
+  .item-line.done { color: #155724; font-weight: 600; }
+  .item-line.partial { color: #856404; }
 
   .rec-intro { color:#888; font-size:13px; margin-bottom: 16px; }
   .rec-empty { color:#888; padding: 20px 0; }
@@ -222,7 +229,6 @@ function setSyncStatus(text, cls) {
   el.className = 'sync-status ' + (cls || '');
 }
 
-// --- Вкладки с запоминанием ---
 const TAB_KEY = 'sashe_active_tab';
 const TABS = ['new','orders','dash','rec'];
 
@@ -357,15 +363,17 @@ window.saveOrder = async function () {
   }
 };
 
-// --- Проверка готовности заказа ---
-function isOrderDone(order) {
-  if (!order.items || !order.items.length) return false;
-  for (const it of order.items) {
+// --- Расчет готовности заказа по позициям ---
+// Возвращает { allDone, anyDone, perItem: [...] }
+function calcOrderStatus(order) {
+  const perItem = (order.items || []).map(it => {
     const k = comboKey(it.form, it.pack, it.aroma, it.design);
     const done = progress[k] || 0;
-    if (done < it.qty) return false;
-  }
-  return true;
+    return { it, key: k, done, qty: it.qty, isDone: done >= it.qty };
+  });
+  const allDone = perItem.length > 0 && perItem.every(p => p.isDone);
+  const anyDone = perItem.some(p => p.done > 0);
+  return { allDone, anyDone, perItem };
 }
 
 // --- Список заказов ---
@@ -408,18 +416,33 @@ function renderOrders() {
         <th>Дата</th><th>Клиент</th><th>Позиции</th><th>Статус</th><th></th>
       </tr>
       ${orders.map(o => {
-        const done = isOrderDone(o);
+        const st = calcOrderStatus(o);
+        let rowClass = '';
+        if (selected.has(o.id)) rowClass = 'selected';
+        if (st.allDone) rowClass += ' order-done';
+        else if (st.anyDone) rowClass += ' order-partial';
+
+        let badge = '';
+        if (st.allDone) badge = '<span class="done-badge">✓ готово</span>';
+        else if (st.anyDone) badge = '<span class="part-badge">частично</span>';
+
+        const itemsHtml = st.perItem.map(p => {
+          const cls = p.isDone ? 'done' : (p.done > 0 ? 'partial' : '');
+          const suffix = p.done > 0
+            ? ` <small>[сделано ${p.done}/${p.qty}]</small>` : '';
+          return `<span class="item-line ${cls}">${p.qty} шт • ${p.it.aroma} • ${p.it.design} • ${p.it.pack} • ${p.it.form}${suffix}</span>`;
+        }).join('');
+
         return `
-        <tr class="${selected.has(o.id)?'selected':''} ${done?'order-done':''}">
+        <tr class="${rowClass}">
           <td>
             <input type="checkbox"
               ${selected.has(o.id)?'checked':''}
               onchange="toggleOne(${o.id}, this.checked)">
           </td>
-          <td>${o.date}${done?'<span class="done-badge">✓ готово</span>':''}</td>
+          <td>${o.date}${badge}</td>
           <td>${o.client}</td>
-          <td>${o.items.map(i =>
-            `${i.qty} шт • ${i.aroma} • ${i.design} • ${i.pack} • ${i.form}`).join('<br>')}</td>
+          <td>${itemsHtml}</td>
           <td>
             <select onchange="setStatus(${o.id}, this.value)" class="badge s-${o.status}">
               ${Object.entries(STATUS).map(([k,v]) =>
@@ -834,7 +857,6 @@ function renderRecommendations() {
 window.addItemRow();
 document.getElementById('date').value = mskTodayISO();
 
-// восстановить вкладку из localStorage (по умолчанию — «new»)
 const savedTab = localStorage.getItem(TAB_KEY);
 switchTab(savedTab || 'new');
 
