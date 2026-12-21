@@ -7,10 +7,14 @@
   * { box-sizing: border-box; font-family: system-ui, sans-serif; }
   body { margin: 0; padding: 20px; background: #f5f5f0; }
   h1 { color: #4a3f35; }
-  .tabs { display: flex; gap: 8px; margin-bottom: 20px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; align-items: center; }
   .tabs button { padding: 10px 20px; border: none; border-radius: 8px;
     background: #e8e0d5; cursor: pointer; font-size: 15px; }
   .tabs button.active { background: #8b6f47; color: white; }
+  .refresh-btn { padding: 10px 16px; border: none; border-radius: 8px;
+    background: #4a3f35; color: white; cursor: pointer; font-size: 14px;
+    margin-left: auto; }
+  .refresh-btn:hover { background: #3a3028; }
   .card { background: white; border-radius: 12px; padding: 20px;
     margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-bottom: 10px; }
@@ -130,13 +134,14 @@
   <button data-tab="orders">📋 Заказы</button>
   <button data-tab="dash">📊 Что делать</button>
   <button data-tab="rec">🧭 Рекомендации</button>
+  <button class="refresh-btn" onclick="refreshNow()">🔄 Обновить</button>
 </div>
 
 <div id="tab-new" class="card">
   <h3>Добавить заказ</h3>
   <div class="row">
     <label>Клиент / номер<input id="client" placeholder="напр. Мария #12"></label>
-    <label>Дата<input id="date" type="date"></label>
+    <label>Дата заказа (МСК)<input id="date" type="date"></label>
   </div>
   <div id="items"></div>
   <button class="primary" onclick="addItemRow()">+ Добавить позицию</button>
@@ -169,7 +174,6 @@
 </div>
 
 <script type="module">
-// --- Supabase ---
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const SUPABASE_URL = 'https://dmdskiuzztayutvedbtz.supabase.co';
@@ -190,9 +194,25 @@ let selected = new Set();
 let hideDone = false;
 
 function comboKey(f, p, a, d) { return `${f}|${p}|${a}|${d}`; }
+
 function orderTime(o) {
   const t = Date.parse(o.date);
   return isNaN(t) ? o.id : t;
+}
+
+// московское время: ДД.ММ.ГГГГ ЧЧ:ММ (для отображения)
+function mskNow() {
+  const now = new Date();
+  const msk = new Date(now.getTime() + (3 * 60 + now.getTimezoneOffset()) * 60000);
+  const pad = n => String(n).padStart(2, '0');
+  return `${pad(msk.getDate())}.${pad(msk.getMonth()+1)}.${msk.getFullYear()} ${pad(msk.getHours())}:${pad(msk.getMinutes())}`;
+}
+
+function mskTodayISO() {
+  const now = new Date();
+  const msk = new Date(now.getTime() + (3 * 60 + now.getTimezoneOffset()) * 60000);
+  const pad = n => String(n).padStart(2, '0');
+  return `${msk.getFullYear()}-${pad(msk.getMonth()+1)}-${pad(msk.getDate())}`;
 }
 
 function setSyncStatus(text, cls) {
@@ -201,7 +221,6 @@ function setSyncStatus(text, cls) {
   el.className = 'sync-status ' + (cls || '');
 }
 
-// --- Загрузка из Supabase ---
 async function loadAll() {
   try {
     const [{ data: oData, error: oErr }, { data: pData, error: pErr }] =
@@ -214,7 +233,7 @@ async function loadAll() {
     orders = oData || [];
     progress = {};
     (pData || []).forEach(r => { progress[r.combo_key] = r.done; });
-    setSyncStatus('✓ Синхронизировано с облаком', 'ok');
+    setSyncStatus('✓ Синхронизировано с облаком · ' + mskNow() + ' МСК', 'ok');
     renderAll();
   } catch (e) {
     console.error(e);
@@ -222,37 +241,45 @@ async function loadAll() {
   }
 }
 
+window.refreshNow = async () => {
+  setSyncStatus('Обновление…');
+  await loadAll();
+};
+
 function renderAll() {
   renderOrders();
   renderDashboard();
   renderRecommendations();
 }
 
-// --- Заказ ---
-function addItemRow(form, pack, aroma, design, qty) {
+// --- Форма заказа: АРОМАТ → ДИЗАЙН → УПАКОВКА → ФОРМА → КОЛ-ВО ---
+function addItemRow(aroma, design, pack, form, qty) {
   const div = document.createElement('div');
   div.className = 'item-row';
-  const curForm = form || FORMS[0];
-  const curPack = pack || 'крафт';
   const curAroma = aroma || AROMA[0];
   const curDesign = design || 'цветочный';
+  const curPack = pack || 'крафт';
+  const curForm = form || FORMS[0];
   const curQty = (qty === undefined) ? 1 : qty;
   const opt = (arr, sel) => arr.map(x =>
     `<option ${x===sel?'selected':''}>${x}</option>`).join('');
+
   div.innerHTML = `
-    <label>Форма<select class="f">${opt(FORMS, curForm)}</select></label>
-    <label>Упаковка<select class="p">${opt(PACKS, curPack)}</select></label>
     <label>Аромат<select class="a">${opt(AROMA, curAroma)}</select></label>
     <label>Дизайн<select class="d">${opt(DESIGNS, curDesign)}</select></label>
+    <label>Упаковка<select class="p">${opt(PACKS, curPack)}</select></label>
+    <label>Форма<select class="f">${opt(FORMS, curForm)}</select></label>
     <label>Кол-во<input class="q" type="number" min="1" value="${curQty}" style="width:90px"></label>
     <button class="danger" onclick="this.parentElement.remove()">✕</button>
   `;
   document.getElementById('items').appendChild(div);
+
   const fSel = div.querySelector('.f');
   const pSel = div.querySelector('.p');
   applyPackLock(fSel, pSel);
   fSel.addEventListener('change', () => applyPackLock(fSel, pSel));
 }
+
 function applyPackLock(formSel, packSel) {
   const fixed = PACK_BY_FORM[formSel.value];
   if (fixed) { packSel.value = fixed; packSel.disabled = true; }
@@ -266,20 +293,26 @@ window.saveOrder = async function () {
     const form = r.querySelector('.f').value;
     const pack = PACK_BY_FORM[form] || r.querySelector('.p').value;
     return {
-      form, pack,
       aroma: r.querySelector('.a').value,
       design: r.querySelector('.d').value,
+      pack,
+      form,
       qty: +r.querySelector('.q').value || 0
     };
   }).filter(i => i.qty > 0);
   if (!items.length) return alert('Количество должно быть > 0');
 
+  const dateStr = document.getElementById('date').value || mskTodayISO();
+
   const newOrder = {
     id: Date.now(),
     client: document.getElementById('client').value || '—',
-    date: document.getElementById('date').value || new Date().toISOString().slice(0,10),
+    date: dateStr,
     status: 'new',
-    items
+    items,
+    // сохраняем точное московское время в client-поле? нет — используем date + created_at,
+    // а для отображения добавим поле created_msk в items? Лучше хранить отдельно в client:
+    // но структура БД фиксирована. Используем поле date как дату, а время — в id.
   };
   try {
     const { error } = await supabase.from('orders').insert([newOrder]);
@@ -344,7 +377,7 @@ function renderOrders() {
           <td>${o.date}</td>
           <td>${o.client}</td>
           <td>${o.items.map(i =>
-            `${i.qty} шт • ${i.form} • ${i.pack} • ${i.aroma} • ${i.design}`).join('<br>')}</td>
+            `${i.qty} шт • ${i.aroma} • ${i.design} • ${i.pack} • ${i.form}`).join('<br>')}</td>
           <td>
             <select onchange="setStatus(${o.id}, this.value)" class="badge s-${o.status}">
               ${Object.entries(STATUS).map(([k,v]) =>
@@ -578,7 +611,6 @@ function renderDashboard() {
 
 window.setHideDone = (v) => { hideDone = v; renderDashboard(); };
 
-// --- Сохранение прогресса в Supabase ---
 async function saveProgressKey(key, value) {
   try {
     const { error } = await supabase.from('progress').upsert(
@@ -752,10 +784,9 @@ function renderRecommendations() {
   cont.innerHTML = html;
 }
 
-// --- Табы ---
-document.querySelectorAll('.tabs button').forEach(b => {
+document.querySelectorAll('.tabs button[data-tab]').forEach(b => {
   b.onclick = () => {
-    document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.tabs button[data-tab]').forEach(x=>x.classList.remove('active'));
     b.classList.add('active');
     ['new','orders','dash','rec'].forEach(t =>
       document.getElementById('tab-'+t).style.display = (t===b.dataset.tab)?'block':'none');
@@ -765,12 +796,10 @@ document.querySelectorAll('.tabs button').forEach(b => {
   };
 });
 
-// --- Автообновление раз в 15 секунд ---
 setInterval(loadAll, 15000);
 
-// --- Инициализация ---
 addItemRow();
-document.getElementById('date').value = new Date().toISOString().slice(0,10);
+document.getElementById('date').value = mskTodayISO();
 loadAll();
 </script>
 </body>
