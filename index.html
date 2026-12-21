@@ -200,7 +200,6 @@ function orderTime(o) {
   return isNaN(t) ? o.id : t;
 }
 
-// московское время: ДД.ММ.ГГГГ ЧЧ:ММ (для отображения)
 function mskNow() {
   const now = new Date();
   const msk = new Date(now.getTime() + (3 * 60 + now.getTimezoneOffset()) * 60000);
@@ -253,7 +252,7 @@ function renderAll() {
 }
 
 // --- Форма заказа: АРОМАТ → ДИЗАЙН → УПАКОВКА → ФОРМА → КОЛ-ВО ---
-function addItemRow(aroma, design, pack, form, qty) {
+window.addItemRow = function(aroma, design, pack, form, qty) {
   const div = document.createElement('div');
   div.className = 'item-row';
   const curAroma = aroma || AROMA[0];
@@ -278,7 +277,7 @@ function addItemRow(aroma, design, pack, form, qty) {
   const pSel = div.querySelector('.p');
   applyPackLock(fSel, pSel);
   fSel.addEventListener('change', () => applyPackLock(fSel, pSel));
-}
+};
 
 function applyPackLock(formSel, packSel) {
   const fixed = PACK_BY_FORM[formSel.value];
@@ -309,10 +308,7 @@ window.saveOrder = async function () {
     client: document.getElementById('client').value || '—',
     date: dateStr,
     status: 'new',
-    items,
-    // сохраняем точное московское время в client-поле? нет — используем date + created_at,
-    // а для отображения добавим поле created_msk в items? Лучше хранить отдельно в client:
-    // но структура БД фиксирована. Используем поле date как дату, а время — в id.
+    items
   };
   try {
     const { error } = await supabase.from('orders').insert([newOrder]);
@@ -320,7 +316,7 @@ window.saveOrder = async function () {
     orders.unshift(newOrder);
     document.getElementById('client').value = '';
     document.getElementById('items').innerHTML = '';
-    addItemRow();
+    window.addItemRow();
     alert('Заказ сохранён ✅');
     renderAll();
   } catch (e) {
@@ -798,7 +794,7 @@ document.querySelectorAll('.tabs button[data-tab]').forEach(b => {
 
 setInterval(loadAll, 15000);
 
-addItemRow();
+window.addItemRow();
 document.getElementById('date').value = mskTodayISO();
 loadAll();
 </script>
