@@ -173,7 +173,6 @@
   .sync-status.error { color: #c0392b; }
   .sync-status.ok { color: #4a8a4a; }
 
-  /* === статистика === */
   .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     gap: 12px; margin-bottom: 20px; }
   .stats-card { background: #faf6f0; border-radius: 10px; padding: 16px;
@@ -199,19 +198,25 @@
   .status-stat:last-child { border-bottom: none; }
   .status-stat .cnt { font-weight: 700; color: #8b6f47; }
 
-  /* === справочники === */
+  /* справочники */
   .dict-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
   @media (max-width: 800px) { .dict-grid { grid-template-columns: 1fr; } }
   .dict-block { background: #faf6f0; border-radius: 10px; padding: 14px;
     border: 1px solid #e0d5c5; }
   .dict-block h4 { margin: 0 0 10px; color: #4a3f35; font-size: 15px; }
-  .dict-item { display: flex; gap: 8px; align-items: center; padding: 6px 0;
-    border-bottom: 1px dashed #e0d5c5; font-size: 14px; }
+  .dict-item { display: flex; gap: 6px; align-items: center; padding: 6px 0;
+    border-bottom: 1px dashed #e0d5c5; font-size: 14px; flex-wrap: wrap; }
   .dict-item:last-child { border-bottom: none; }
-  .dict-item .val { flex: 1; }
-  .dict-item .del { background: #e8e0d5; color: #c0392b; border: none;
-    padding: 3px 8px; border-radius: 6px; cursor: pointer; font-size: 12px; }
-  .dict-item .del:hover { background: #c0392b; color: white; }
+  .dict-item .val { flex: 1; min-width: 140px; }
+  .dict-item input.rename-input { flex: 1; min-width: 140px; padding: 6px 8px; font-size: 14px; }
+  .dict-item .pack-rule { display: flex; gap: 4px; align-items: center; font-size: 12px;
+    color: #6b5a3e; }
+  .dict-item .pack-rule select { padding: 4px 6px; font-size: 13px; }
+  .dict-item .btn-sm { background: #e8e0d5; color: #4a3f35; border: none;
+    padding: 4px 8px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+  .dict-item .btn-sm:hover { background: #4a8a4a; color: white; }
+  .dict-item .btn-sm.del { color: #c0392b; }
+  .dict-item .btn-sm.del:hover { background: #c0392b; color: white; }
   .dict-add { display: flex; gap: 8px; margin-top: 10px; }
   .dict-add input { flex: 1; }
   .dict-add button { background: #4a8a4a; color: white; border: none;
@@ -276,8 +281,9 @@
 <div id="tab-dict" class="card" style="display:none">
   <h3>⚙ Справочники</h3>
   <p style="color:#888;font-size:13px">
-    Здесь можно добавлять и удалять ароматы, формы, упаковки и дизайны.
-    Изменения сохраняются в облаке и сразу появляются в выпадающих списках.
+    Названия можно редактировать (с миграцией старых заказов).
+    Для каждой формы можно задать фиксированную упаковку — тогда при выборе формы
+    в заказе упаковка будет ставиться автоматически и блокироваться.
   </p>
   <div id="dictionaries"></div>
 </div>
@@ -289,7 +295,6 @@ const SUPABASE_URL = 'https://dmdskiuzztayutvedbtz.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_pJrVfSxG3JbL5lyisCQBXQ_QD2OMMsT';
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-// значения по умолчанию (используются, если в settings ещё нет словарей)
 const DEFAULT_DICTS = {
   aroma: ['апельсин','банан','баунти','клубника','лаванда','мёд','миндаль','сирень'],
   form:  ['круг','овал','прямоугольник','7 сердечек'],
@@ -298,8 +303,9 @@ const DEFAULT_DICTS = {
 };
 
 const STATUS = { new:'новый', work:'в работе', done:'готов', sent:'отправлен', return:'возврат', completed:'завершён' };
-const PACK_BY_FORM = { '7 сердечек': 'крафт' };
 const DEFAULT_CAPACITY = { 'круг': 6, 'овал': 6, 'прямоугольник': 6, '7 сердечек': 4 };
+// правило по умолчанию: «7 сердечек» → только «крафт»
+const DEFAULT_PACK_RULE = { '7 сердечек': 'крафт' };
 
 let orders = [];
 let progress = {};
@@ -308,15 +314,15 @@ let selected = new Set();
 let hideDone = false;
 let formCapacity = { ...DEFAULT_CAPACITY };
 
-// Актуальные справочники (могут меняться через вкладку «Справочники»)
 let AROMA = [...DEFAULT_DICTS.aroma];
 let FORMS = [...DEFAULT_DICTS.form];
 let PACKS = [...DEFAULT_DICTS.pack];
 let DESIGNS = [...DEFAULT_DICTS.design];
+// правило упаковки: { formName: packName | 'любая' }
+let packRule = { ...DEFAULT_PACK_RULE };
 
 function comboKey(f, p, a, d) { return `${f}|${p}|${a}|${d}`; }
 function orderTime(o) { const t = Date.parse(o.date); return isNaN(t) ? o.id : t; }
-
 function mskNow() {
   const now = new Date();
   const msk = new Date(now.getTime() + (3 * 60 + now.getTimezoneOffset()) * 60000);
@@ -329,7 +335,6 @@ function mskTodayISO() {
   const pad = n => String(n).padStart(2, '0');
   return `${msk.getFullYear()}-${pad(msk.getMonth()+1)}-${pad(msk.getDate())}`;
 }
-
 function setSyncStatus(text, cls) {
   const el = document.getElementById('syncStatus');
   el.textContent = text;
@@ -338,7 +343,6 @@ function setSyncStatus(text, cls) {
 
 const TAB_KEY = 'sashe_active_tab';
 const TABS = ['new','orders','dash','rec','stats','dict'];
-
 function switchTab(tab) {
   if (!TABS.includes(tab)) tab = 'new';
   document.querySelectorAll('.tabs button[data-tab]').forEach(x => {
@@ -354,7 +358,6 @@ function switchTab(tab) {
   if (tab === 'stats') renderStats();
   if (tab === 'dict') renderDictionaries();
 }
-
 document.querySelectorAll('.tabs button[data-tab]').forEach(b => {
   b.onclick = () => switchTab(b.dataset.tab);
 });
@@ -398,12 +401,12 @@ async function loadAll() {
     if (sErr) throw sErr;
     if (rErr) throw rErr;
 
-    // Справочники из settings
     AROMA = [...DEFAULT_DICTS.aroma];
     FORMS = [...DEFAULT_DICTS.form];
     PACKS = [...DEFAULT_DICTS.pack];
     DESIGNS = [...DEFAULT_DICTS.design];
     formCapacity = { ...DEFAULT_CAPACITY };
+    packRule = { ...DEFAULT_PACK_RULE };
 
     (sData || []).forEach(row => {
       if (row.key === 'form_capacity' && row.value) {
@@ -414,6 +417,17 @@ async function loadAll() {
         if (Array.isArray(row.value.form)) FORMS = row.value.form.slice();
         if (Array.isArray(row.value.pack)) PACKS = row.value.pack.slice();
         if (Array.isArray(row.value.design)) DESIGNS = row.value.design.slice();
+      }
+      if (row.key === 'form_pack_rule' && row.value) {
+        packRule = { ...row.value };
+      }
+    });
+
+    // сбросить правила, если упаковки уже нет в справочнике
+    Object.keys(packRule).forEach(f => {
+      const p = packRule[f];
+      if (p && p !== 'любая' && !PACKS.includes(p)) {
+        packRule[f] = 'любая';
       }
     });
 
@@ -438,21 +452,27 @@ window.refreshNow = async () => {
 
 // --- Сохранение справочников ---
 window.saveDictionaries = async function() {
-  const payload = {
-    aroma: AROMA,
-    form: FORMS,
-    pack: PACKS,
-    design: DESIGNS
-  };
+  const payload = { aroma: AROMA, form: FORMS, pack: PACKS, design: DESIGNS };
   try {
     const { error } = await supabase.from('settings').upsert(
       { key: 'dictionaries', value: payload, updated_at: new Date().toISOString() },
       { onConflict: 'key' }
     );
     if (error) throw error;
-    renderAll();
   } catch (e) {
     alert('Ошибка сохранения справочников: ' + e.message);
+  }
+};
+
+window.savePackRule = async function() {
+  try {
+    const { error } = await supabase.from('settings').upsert(
+      { key: 'form_pack_rule', value: packRule, updated_at: new Date().toISOString() },
+      { onConflict: 'key' }
+    );
+    if (error) throw error;
+  } catch (e) {
+    alert('Ошибка сохранения правила упаковки: ' + e.message);
   }
 };
 
@@ -483,9 +503,13 @@ window.addItemRow = function(aroma, design, pack, form, qty) {
 };
 
 function applyPackLock(formSel, packSel) {
-  const fixed = PACK_BY_FORM[formSel.value];
-  if (fixed) { packSel.value = fixed; packSel.disabled = true; }
-  else { packSel.disabled = false; }
+  const rule = packRule[formSel.value];
+  if (rule && rule !== 'любая' && PACKS.includes(rule)) {
+    packSel.value = rule;
+    packSel.disabled = true;
+  } else {
+    packSel.disabled = false;
+  }
 }
 
 window.saveOrder = async function () {
@@ -493,7 +517,9 @@ window.saveOrder = async function () {
   if (!rows.length) return alert('Добавьте хотя бы одну позицию');
   const items = rows.map(r => {
     const form = r.querySelector('.f').value;
-    const pack = PACK_BY_FORM[form] || r.querySelector('.p').value;
+    let pack = r.querySelector('.p').value;
+    const rule = packRule[form];
+    if (rule && rule !== 'любая' && PACKS.includes(rule)) pack = rule;
     return {
       aroma: r.querySelector('.a').value,
       design: r.querySelector('.d').value,
@@ -580,17 +606,14 @@ function renderOrders() {
         const st = calcOrderStatus(o);
         const statusClass = 'order-status-' + o.status;
         const rowClass = (selected.has(o.id) ? 'selected ' : '') + statusClass;
-
         let badge = '';
         if (o.status === 'return') badge = '<span class="return-badge">↩ возврат</span>';
         else if (o.status === 'completed') badge = '<span class="done-badge" style="background:#6c757d">✓ завершён</span>';
         else if (st.allDone) badge = '<span class="done-badge">✓ готово</span>';
         else if (st.anyDone) badge = '<span class="part-badge">частично</span>';
-
         const itemsHtml = st.perItem.map(p => {
           const cls = p.isDone ? 'done' : '';
-          const suffix = p.done > 0
-            ? ` <small>[сделано ${p.done}/${p.qty}]</small>` : '';
+          const suffix = p.done > 0 ? ` <small>[сделано ${p.done}/${p.qty}]</small>` : '';
           return `<span class="item-line ${cls}">${p.qty} шт • ${p.it.aroma} • ${p.it.design} • ${p.it.pack} • ${p.it.form}${suffix}</span>`;
         }).join('');
         return `
@@ -643,9 +666,7 @@ window.bulkStatus = async () => {
   const s = document.getElementById('bulkStatus').value;
   const ids = [...selected];
   try {
-    for (const id of ids) {
-      await changeOrderStatus(id, s, true);
-    }
+    for (const id of ids) await changeOrderStatus(id, s, true);
     renderAll();
   } catch (e) { alert('Ошибка обновления: ' + e.message); }
 };
@@ -655,22 +676,16 @@ window.changeOrderStatus = async function (id, newStatus, silent) {
   if (!order) return;
   const oldStatus = order.status;
   if (oldStatus === newStatus) return;
-
   try {
     const { error } = await supabase.from('orders').update({ status: newStatus }).eq('id', id);
     if (error) throw error;
     order.status = newStatus;
-
     if (newStatus === 'return' && oldStatus !== 'return') {
       const rows = (order.items || []).map((it, i) => ({
         id: Date.now() + i,
         combo_key: comboKey(it.form, it.pack, it.aroma, it.design),
-        aroma: it.aroma,
-        design: it.design,
-        pack: it.pack,
-        form: it.form,
-        qty: it.qty,
-        order_id: order.id
+        aroma: it.aroma, design: it.design, pack: it.pack, form: it.form,
+        qty: it.qty, order_id: order.id
       }));
       if (rows.length) {
         const { error: rErr } = await supabase.from('returns').insert(rows);
@@ -678,13 +693,11 @@ window.changeOrderStatus = async function (id, newStatus, silent) {
         returns = returns.concat(rows);
       }
     }
-
     if (oldStatus === 'return' && newStatus !== 'return' && newStatus !== 'completed') {
       const { error: dErr } = await supabase.from('returns').delete().eq('order_id', order.id);
       if (dErr) throw dErr;
       returns = returns.filter(r => r.order_id !== order.id);
     }
-
     renderAll();
   } catch (e) {
     if (!silent) alert('Ошибка: ' + e.message);
@@ -725,14 +738,9 @@ window.saveFormCapacity = async function () {
     );
     if (error) throw error;
     const msg = document.getElementById('formCapMsg');
-    if (msg) {
-      msg.textContent = '✓ Сохранено';
-      setTimeout(() => { msg.textContent = ''; }, 2000);
-    }
+    if (msg) { msg.textContent = '✓ Сохранено'; setTimeout(() => { msg.textContent = ''; }, 2000); }
     renderRecommendations();
-  } catch (e) {
-    alert('Ошибка сохранения настроек: ' + e.message);
-  }
+  } catch (e) { alert('Ошибка сохранения настроек: ' + e.message); }
 };
 
 function getReturnsMap() {
@@ -753,28 +761,20 @@ function renderDashboard() {
     agg[key].need += i.qty;
     agg[key].orderIds.add(o.id);
   }));
-
   Object.keys(agg).forEach(k => {
     if (progress[k] && progress[k] > agg[k].need) progress[k] = agg[k].need;
   });
-
   const rows = Object.entries(agg).map(([k, v]) => {
     const [form, pack, aroma, design] = k.split('|');
     const done = progress[k] || 0;
-    return {
-      key: k, form, pack, aroma, design,
-      need: v.need, done, remain: v.need - done,
-      orderCount: v.orderIds.size
-    };
+    return { key: k, form, pack, aroma, design,
+      need: v.need, done, remain: v.need - done, orderCount: v.orderIds.size };
   });
-
   const cont = document.getElementById('dashboard');
   if (!rows.length) { cont.innerHTML = '<p style="color:#888">Нет активных заказов</p>'; return; }
-
   const totalNeed = rows.reduce((s,r)=>s+r.need,0);
   const totalDone = rows.reduce((s,r)=>s+r.done,0);
   const totalRemain = totalNeed - totalDone;
-
   const byForm = {};
   rows.forEach(r => {
     byForm[r.form] = byForm[r.form] || {};
@@ -782,7 +782,6 @@ function renderDashboard() {
     byForm[r.form][r.aroma].push(r);
   });
   const formOrder = FORMS.filter(f => byForm[f]);
-
   let summaryHtml = '<div class="form-summary">';
   formOrder.forEach(form => {
     const list = Object.values(byForm[form]).flat();
@@ -821,13 +820,11 @@ function renderDashboard() {
     const formNeed = formRows.reduce((s,r)=>s+r.need,0);
     const formDone = formRows.reduce((s,r)=>s+r.done,0);
     const formRemain = formRows.reduce((s,r)=>s+r.remain,0);
-
     const aromaOrder = AROMA.filter(a => aromaMap[a]);
     const visibleAromas = hideDone
       ? aromaOrder.filter(a => aromaMap[a].some(r => r.remain > 0))
       : aromaOrder;
     if (hideDone && visibleAromas.length === 0) return;
-
     html += `
       <tr class="group-header">
         <td colspan="8">
@@ -837,7 +834,6 @@ function renderDashboard() {
           </span>
         </td>
       </tr>`;
-
     visibleAromas.forEach(aroma => {
       const list = aromaMap[aroma].sort((a,b) => {
         const da = DESIGNS.indexOf(a.design) - DESIGNS.indexOf(b.design);
@@ -849,7 +845,6 @@ function renderDashboard() {
       const aromaRemain = list.reduce((s,r)=>s+r.remain,0);
       const aromaKey = `${form}|${aroma}`;
       const allDone = aromaRemain === 0;
-
       html += `
         <tr class="aroma-header">
           <td colspan="8">
@@ -861,14 +856,10 @@ function renderDashboard() {
               </span>
               <button class="done-all-btn"
                 ${allDone?'disabled':''}
-                onclick="markAllDone('${aromaKey}')"
-                title="Отметить весь аромат как сделанный">
-                ✓ Готово
-              </button>
+                onclick="markAllDone('${aromaKey}')">✓ Готово</button>
             </span>
           </td>
         </tr>`;
-
       list.forEach(r => {
         if (hideDone && r.remain === 0) return;
         const doneClass = r.remain === 0 ? 'done-row' : '';
@@ -900,7 +891,6 @@ function renderDashboard() {
       });
     });
   });
-
   html += '</table>';
   if (totalRemain === 0) {
     html += '<p style="margin-top:16px;color:#4a8a4a;font-weight:600">✅ Всё сделано по активным заказам!</p>';
@@ -917,9 +907,7 @@ async function saveProgressKey(key, value) {
       { onConflict: 'combo_key' }
     );
     if (error) throw error;
-  } catch (e) {
-    alert('Ошибка сохранения прогресса: ' + e.message);
-  }
+  } catch (e) { alert('Ошибка сохранения прогресса: ' + e.message); }
 }
 
 window.markDone = async (key, qtyStr) => {
@@ -975,16 +963,13 @@ window.useReturn = async function(comboKey) {
   const inp = document.getElementById('ret-in-' + comboKey);
   const qty = inp ? parseInt(inp.value, 10) : 0;
   if (!qty || qty <= 0) return alert('Введите количество больше 0');
-
   const matching = returns.filter(r => r.combo_key === comboKey);
   const totalAvail = matching.reduce((s, r) => s + (r.qty || 0), 0);
   if (qty > totalAvail) return alert(`Доступно только ${totalAvail} шт`);
-
   try {
     let left = qty;
     const sorted = matching.slice().sort((a, b) => a.id - b.id);
     const affectedOrders = new Set();
-
     for (const rec of sorted) {
       if (left <= 0) break;
       const take = Math.min(left, rec.qty);
@@ -1001,9 +986,7 @@ window.useReturn = async function(comboKey) {
       affectedOrders.add(rec.order_id);
       left -= take;
     }
-
     returns = returns.filter(r => r.qty > 0);
-
     for (const oid of affectedOrders) {
       const stillHas = returns.some(r => r.order_id === oid);
       if (!stillHas) {
@@ -1013,7 +996,6 @@ window.useReturn = async function(comboKey) {
         if (o) o.status = 'completed';
       }
     }
-
     renderAll();
   } catch (e) {
     alert('Ошибка использования возврата: ' + e.message);
@@ -1025,7 +1007,6 @@ window.useReturn = async function(comboKey) {
 function renderRecommendations() {
   const active = orders.filter(o => ['new','work'].includes(o.status));
   const cont = document.getElementById('recommendations');
-
   const agg = {};
   active.forEach(o => o.items.forEach(i => {
     const k = comboKey(i.form, i.pack, i.aroma, i.design);
@@ -1035,28 +1016,22 @@ function renderRecommendations() {
     const ts = orderTime(o);
     if (ts < agg[k].earliestTs) agg[k].earliestTs = ts;
   }));
-
   Object.entries(agg).forEach(([k, v]) => {
     v.done = progress[k] || 0;
     v.remain = v.need - v.done;
   });
-
   const returnsMap = getReturnsMap();
-
   const byForm = {};
   Object.entries(agg).forEach(([k, v]) => {
     if (v.remain <= 0) return;
     const [form, pack, aroma, design] = k.split('|');
     if (!byForm[form]) byForm[form] = {};
-    if (!byForm[form][aroma]) byForm[form][aroma] = {
-      remain: 0, earliestTs: Infinity, combos: [], usedFromReturn: 0
-    };
+    if (!byForm[form][aroma]) byForm[form][aroma] = { remain: 0, earliestTs: Infinity, combos: [], usedFromReturn: 0 };
     const a = byForm[form][aroma];
     a.remain += v.remain;
     if (v.earliestTs < a.earliestTs) a.earliestTs = v.earliestTs;
     a.combos.push({ pack, design, remain: v.remain, need: v.need, done: v.done, key: k });
   });
-
   const returnsApplied = {};
   Object.values(byForm).forEach(aromaMap => {
     Object.values(aromaMap).forEach(a => {
@@ -1086,9 +1061,7 @@ function renderRecommendations() {
             <input class="form-cap-input" data-form="${f}" type="number" min="1"
               value="${formCapacity[f] || 1}">
           </label>`).join('')}
-        <button class="primary" style="padding:8px 14px" onclick="saveFormCapacity()">
-          Сохранить
-        </button>
+        <button class="primary" style="padding:8px 14px" onclick="saveFormCapacity()">Сохранить</button>
         <span class="save-msg" id="formCapMsg"></span>
       </div>
       <small style="color:#888">Используется для расчёта заливок ниже</small>
@@ -1131,64 +1104,45 @@ function renderRecommendations() {
   formOrder.forEach(form => {
     const aromaMap = byForm[form];
     const cap = formCapacity[form] || 1;
-
     const aromas = Object.entries(aromaMap).sort((a, b) => {
       if (a[1].earliestTs !== b[1].earliestTs) return a[1].earliestTs - b[1].earliestTs;
       if (a[1].remain !== b[1].remain) return b[1].remain - a[1].remain;
       return a[0].localeCompare(b[0]);
     });
-
     const totalNeed = aromas.reduce((s, [,v]) => s + v.remain, 0);
     if (totalNeed <= 0) return;
-
     const totalCycles = Math.ceil(totalNeed / cap);
-
     html += `<div class="fill-block">
       <div class="fill-block-title">
         <span>${form}</span>
         <span class="cap">форм: ${cap} · нужно ${totalNeed} шт → ${totalCycles} заливк(и)</span>
       </div>`;
-
     if (totalNeed > cap) {
       html += `<div class="fill-warning">
         Изделий больше, чем форм (${totalNeed} > ${cap}) — потребуется ${totalCycles} заливки.
         Заливки заполняются по порядку ароматов (сначала старые заказы).
       </div>`;
     }
-
     const formReturnTotal = aromas.reduce((s, [,v]) => s + v.usedFromReturn, 0);
     if (formReturnTotal > 0) {
       html += `<div class="fill-return-note">
         ↩ Учтено из возвратов по форме «${form}»: ${formReturnTotal} шт
       </div>`;
     }
-
     const cycles = [];
     let currentCycle = { items: [], used: 0 };
-    let queue = aromas.map(([aroma, v]) => ({
-      aroma, remain: v.remain, combos: v.combos.slice()
-    }));
-
+    let queue = aromas.map(([aroma, v]) => ({ aroma, remain: v.remain, combos: v.combos.slice() }));
     while (queue.length) {
       const head = queue[0];
       const space = cap - currentCycle.used;
-      if (space <= 0) {
-        cycles.push(currentCycle);
-        currentCycle = { items: [], used: 0 };
-        continue;
-      }
+      if (space <= 0) { cycles.push(currentCycle); currentCycle = { items: [], used: 0 }; continue; }
       const take = Math.min(space, head.remain);
-      currentCycle.items.push({
-        aroma: head.aroma,
-        count: take,
-        combos: head.combos
-      });
+      currentCycle.items.push({ aroma: head.aroma, count: take, combos: head.combos });
       currentCycle.used += take;
       head.remain -= take;
       if (head.remain <= 0) queue.shift();
     }
     if (currentCycle.items.length) cycles.push(currentCycle);
-
     cycles.forEach((cycle, idx) => {
       html += `<div class="fill-cycle">
         <span class="cycle-num">Заливка ${idx+1}</span>
@@ -1206,7 +1160,6 @@ function renderRecommendations() {
         <span class="cycle-total">${cycle.used} / ${cap} форм</span>
       </div>`;
     });
-
     html += `</div>`;
   });
 
@@ -1216,7 +1169,6 @@ function renderRecommendations() {
   })) {
     html += '<p style="margin-top:16px;color:#4a8a4a;font-weight:600">✅ Все активные позиции покрыты возвратами — лить ничего не нужно!</p>';
   }
-
   cont.innerHTML = html;
 }
 
@@ -1227,38 +1179,28 @@ function renderStats() {
     cont.innerHTML = '<p style="color:#888">Заказов пока нет — статистика появится после первых заказов</p>';
     return;
   }
-
   const totalOrders = orders.length;
   const byStatus = {};
   Object.keys(STATUS).forEach(k => byStatus[k] = 0);
   orders.forEach(o => { byStatus[o.status] = (byStatus[o.status] || 0) + 1; });
-
   let doneOrders = 0;
   let totalMade = 0;
   let totalOrdered = 0;
   const topMap = {};
   const aromaMap = {};
   const formMap = {};
-  const packMap = {};
-  const designMap = {};
-
   orders.forEach(o => {
     const st = calcOrderStatus(o);
     const isFinal = ['done','sent','completed'].includes(o.status) || st.allDone;
     if (isFinal) doneOrders++;
-
     (o.items || []).forEach(it => {
       const k = comboKey(it.form, it.pack, it.aroma, it.design);
       topMap[k] = (topMap[k] || 0) + it.qty;
       aromaMap[it.aroma] = (aromaMap[it.aroma] || 0) + it.qty;
-      packMap[it.pack] = (packMap[it.pack] || 0) + it.qty;
-      designMap[it.design] = (designMap[it.design] || 0) + it.qty;
       totalOrdered += it.qty;
-
       if (!formMap[it.form]) formMap[it.form] = { ordered: 0, made: 0 };
       formMap[it.form].ordered += it.qty;
     });
-
     (o.items || []).forEach(it => {
       const k = comboKey(it.form, it.pack, it.aroma, it.design);
       const done = progress[k] || 0;
@@ -1268,7 +1210,6 @@ function renderStats() {
       formMap[it.form].made += made;
     });
   });
-
   const topEntries = Object.entries(topMap).sort((a,b) => b[1] - a[1]).slice(0, 10);
   const maxQty = topEntries.length ? topEntries[0][1] : 1;
   const aromaEntries = Object.entries(aromaMap).sort((a,b) => b[1] - a[1]);
@@ -1342,46 +1283,228 @@ function renderStats() {
       </div>
     </div>
   `;
-
   cont.innerHTML = html;
 }
 
-// --- Справочники ---
-function renderDictBlock(title, key, arr) {
+// ============================================================
+// СПРАВОЧНИКИ: редактирование, миграция, правило упаковки
+// ============================================================
+
+function renderPackRuleSelect(formName) {
+  const cur = packRule[formName] || 'любая';
+  const opts = ['любая', ...PACKS].map(p =>
+    `<option ${p===cur?'selected':''}>${p}</option>`).join('');
+  return `<span class="pack-rule">упаковка:
+    <select onchange="changePackRule('${escapeAttr(formName)}', this.value)">${opts}</select>
+  </span>`;
+}
+
+function escapeAttr(s) {
+  return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+}
+
+function renderDictBlock(title, key, arr, withPackRule) {
   return `<div class="dict-block">
     <h4>${title}</h4>
     ${arr.map((v, i) => `
       <div class="dict-item">
-        <span class="val">${v}</span>
-        <button class="del" onclick="removeDictItem('${key}', ${i})">✕</button>
+        <input class="rename-input" value="${escapeHtml(v)}"
+          id="dict-edit-${key}-${i}"
+          onkeydown="if(event.key==='Enter') renameDictItem('${key}', ${i})">
+        <button class="btn-sm" onclick="renameDictItem('${key}', ${i})">✓</button>
+        <button class="btn-sm del" onclick="removeDictItem('${key}', ${i})">✕</button>
+        ${withPackRule ? renderPackRuleSelect(v) : ''}
       </div>`).join('')}
     <div class="dict-add">
-      <input id="dict-add-${key}" placeholder="новое значение...">
+      <input id="dict-add-${key}" placeholder="новое значение..."
+        onkeydown="if(event.key==='Enter') addDictItem('${key}')">
       <button onclick="addDictItem('${key}')">Добавить</button>
     </div>
   </div>`;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
 function renderDictionaries() {
   const cont = document.getElementById('dictionaries');
   cont.innerHTML = `
     <div class="dict-grid">
-      ${renderDictBlock('🌸 Ароматы', 'aroma', AROMA)}
-      ${renderDictBlock('📐 Формы', 'form', FORMS)}
-      ${renderDictBlock('📦 Упаковки', 'pack', PACKS)}
-      ${renderDictBlock('🎨 Дизайны', 'design', DESIGNS)}
+      ${renderDictBlock('🌸 Ароматы', 'aroma', AROMA, false)}
+      ${renderDictBlock('📐 Формы', 'form', FORMS, true)}
+      ${renderDictBlock('📦 Упаковки', 'pack', PACKS, false)}
+      ${renderDictBlock('🎨 Дизайны', 'design', DESIGNS, false)}
     </div>
   `;
 }
+
+window.changePackRule = async function(formName, val) {
+  if (val === 'любая') delete packRule[formName];
+  else packRule[formName] = val;
+  await savePackRule();
+  // обновить поле упаковки в форме нового заказа, если форма выбрана
+  document.querySelectorAll('#items .item-row').forEach(row => {
+    const fSel = row.querySelector('.f');
+    const pSel = row.querySelector('.p');
+    if (fSel && pSel) applyPackLock(fSel, pSel);
+  });
+};
+
+// подсчёт того, что будет затронуто миграцией
+function countAffectedOrders(key, oldVal, newVal) {
+  // key: aroma|form|pack|design
+  const fieldMap = { aroma:'aroma', form:'form', pack:'pack', design:'design' };
+  const field = fieldMap[key];
+  let ordersCount = 0;
+  let itemsCount = 0;
+  orders.forEach(o => {
+    let touched = false;
+    (o.items || []).forEach(it => {
+      if (it[field] === oldVal) { itemsCount++; touched = true; }
+    });
+    if (touched) ordersCount++;
+  });
+  const progressKeysCount = Object.keys(progress).filter(k => {
+    const parts = k.split('|');
+    const idx = { form:0, pack:1, aroma:2, design:3 }[key];
+    return parts[idx] === oldVal;
+  }).length;
+  const returnsCount = returns.filter(r => r[field] === oldVal).length;
+  return { ordersCount, itemsCount, progressKeysCount, returnsCount };
+}
+
+// миграция при переименовании
+async function migrateRename(key, oldVal, newVal) {
+  const fieldMap = { aroma:'aroma', form:'form', pack:'pack', design:'design' };
+  const field = fieldMap[key];
+  const idxMap = { form:0, pack:1, aroma:2, design:3 };
+  const idx = idxMap[key];
+
+  // 1. orders — обновить items в каждом заказе, где есть oldVal
+  for (const o of orders) {
+    let touched = false;
+    const newItems = (o.items || []).map(it => {
+      if (it[field] === oldVal) { touched = true; return { ...it, [field]: newVal }; }
+      return it;
+    });
+    if (touched) {
+      const { error } = await supabase.from('orders').update({ items: newItems }).eq('id', o.id);
+      if (error) throw error;
+      o.items = newItems;
+    }
+  }
+
+  // 2. progress — перенести ключи (с объединением, если новый ключ уже есть)
+  const newProgress = {};
+  for (const [k, done] of Object.entries(progress)) {
+    const parts = k.split('|');
+    if (parts[idx] === oldVal) {
+      parts[idx] = newVal;
+      const newK = parts.join('|');
+      newProgress[newK] = (newProgress[newK] || 0) + done;
+    }
+  }
+  // обновить в базе: удалить старые ключи, upsert новые
+  const oldKeys = Object.keys(progress).filter(k => k.split('|')[idx] === oldVal);
+  if (oldKeys.length) {
+    const { error } = await supabase.from('progress').delete().in('combo_key', oldKeys);
+    if (error) throw error;
+  }
+  const upserts = Object.entries(newProgress).map(([k, done]) => ({
+    combo_key: k, done, updated_at: new Date().toISOString()
+  }));
+  if (upserts.length) {
+    const { error } = await supabase.from('progress').upsert(upserts, { onConflict: 'combo_key' });
+    if (error) throw error;
+  }
+  // обновить локальный progress
+  Object.keys(progress).forEach(k => {
+    if (k.split('|')[idx] === oldVal) delete progress[k];
+  });
+  Object.assign(progress, newProgress);
+
+  // 3. returns — обновить combo_key и поле
+  for (const r of returns) {
+    if (r[field] === oldVal) {
+      const parts = r.combo_key.split('|');
+      parts[idx] = newVal;
+      const newComboKey = parts.join('|');
+      const { error } = await supabase.from('returns')
+        .update({ [field]: newVal, combo_key: newComboKey }).eq('id', r.id);
+      if (error) throw error;
+      r[field] = newVal;
+      r.combo_key = newComboKey;
+    }
+  }
+
+  // 4. settings.form_capacity / form_pack_rule (только для форм)
+  if (key === 'form') {
+    if (formCapacity[oldVal] !== undefined) {
+      formCapacity[newVal] = formCapacity[oldVal];
+      delete formCapacity[oldVal];
+      await supabase.from('settings').upsert(
+        { key: 'form_capacity', value: formCapacity, updated_at: new Date().toISOString() },
+        { onConflict: 'key' }
+      );
+    }
+    if (packRule[oldVal] !== undefined) {
+      packRule[newVal] = packRule[oldVal];
+      delete packRule[oldVal];
+      await savePackRule();
+    }
+  }
+
+  // 5. settings.dictionaries (сам справочник)
+  await saveDictionaries();
+}
+
+window.renameDictItem = async function(key, idx) {
+  const arr = key === 'aroma' ? AROMA : key === 'form' ? FORMS : key === 'pack' ? PACKS : DESIGNS;
+  const oldVal = arr[idx];
+  const inp = document.getElementById(`dict-edit-${key}-${idx}`);
+  const newVal = (inp.value || '').trim();
+  if (!newVal) return;
+  if (newVal === oldVal) return;
+
+  // если новое имя уже занято
+  if (arr.includes(newVal) && newVal !== oldVal) {
+    alert(`«${newVal}» уже есть в справочнике. Переименование отменено.`);
+    inp.value = oldVal;
+    return;
+  }
+
+  const stats = countAffectedOrders(key, oldVal, newVal);
+  const ok = confirm(
+    `Переименовать «${oldVal}» → «${newVal}»?\n\n` +
+    `Будет изменено:\n` +
+    `• заказов: ${stats.ordersCount}\n` +
+    `• позиций: ${stats.itemsCount}\n` +
+    `• записей progress: ${stats.progressKeysCount}\n` +
+    `• возвратов: ${stats.returnsCount}\n\n` +
+    `Это необратимо. Продолжить?`
+  );
+  if (!ok) { inp.value = oldVal; return; }
+
+  try {
+    await migrateRename(key, oldVal, newVal);
+    arr[idx] = newVal;
+    await saveDictionaries();
+    renderAll();
+    renderDictionaries();
+  } catch (e) {
+    alert('Ошибка переименования: ' + e.message);
+    await loadAll();
+  }
+};
 
 window.addDictItem = async function(key) {
   const inp = document.getElementById('dict-add-' + key);
   const val = (inp.value || '').trim();
   if (!val) return;
-  if (key === 'aroma') AROMA.push(val);
-  else if (key === 'form') FORMS.push(val);
-  else if (key === 'pack') PACKS.push(val);
-  else if (key === 'design') DESIGNS.push(val);
+  const arr = key === 'aroma' ? AROMA : key === 'form' ? FORMS : key === 'pack' ? PACKS : DESIGNS;
+  if (arr.includes(val)) return alert(`«${val}» уже есть`);
+  arr.push(val);
   await saveDictionaries();
   renderDictionaries();
 };
@@ -1389,8 +1512,31 @@ window.addDictItem = async function(key) {
 window.removeDictItem = async function(key, idx) {
   const arr = key === 'aroma' ? AROMA : key === 'form' ? FORMS : key === 'pack' ? PACKS : DESIGNS;
   const val = arr[idx];
-  if (!confirm(`Удалить «${val}» из справочника?`)) return;
+  if (!confirm(`Удалить «${val}» из справочника?\nСтарые заказы не изменятся.`)) return;
   arr.splice(idx, 1);
+
+  if (key === 'form') {
+    if (formCapacity[val] !== undefined) {
+      delete formCapacity[val];
+      await supabase.from('settings').upsert(
+        { key: 'form_capacity', value: formCapacity, updated_at: new Date().toISOString() },
+        { onConflict: 'key' }
+      );
+    }
+    if (packRule[val] !== undefined) {
+      delete packRule[val];
+      await savePackRule();
+    }
+  }
+  if (key === 'pack') {
+    // если этот pack был в каком-то правиле — сбросить на «любая»
+    let changed = false;
+    Object.keys(packRule).forEach(f => {
+      if (packRule[f] === val) { delete packRule[f]; changed = true; }
+    });
+    if (changed) await savePackRule();
+  }
+
   await saveDictionaries();
   renderDictionaries();
 };
@@ -1398,10 +1544,8 @@ window.removeDictItem = async function(key, idx) {
 // Инициализация
 window.addItemRow();
 document.getElementById('date').value = mskTodayISO();
-
 const savedTab = localStorage.getItem(TAB_KEY);
 switchTab(savedTab || 'new');
-
 loadAll();
 setInterval(loadAll, 15000);
 </script>
