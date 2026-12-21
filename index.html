@@ -33,6 +33,7 @@
   .badge { padding: 3px 8px; border-radius: 12px; font-size: 12px; }
   .s-new { background: #fff3cd; } .s-work { background: #cce5ff; }
   .s-done { background: #d4edda; } .s-sent { background: #e2d9f3; }
+  .s-return { background: #f8d7da; }
   .stat { display: inline-block; margin: 6px 10px 6px 0; padding: 10px 16px;
     background: #faf6f0; border-radius: 8px; }
   .stat b { font-size: 20px; color: #8b6f47; }
@@ -56,7 +57,6 @@
   }
   .group-header .group-total { float: right; font-weight: 400; opacity: .9; }
 
-  /* === заголовок аромата: возвращён прошлый (светлый) вид === */
   .aroma-header td {
     background: #f0e8dc; color: #4a3f35;
     padding: 8px 10px 8px 24px; font-size: 14px;
@@ -90,7 +90,6 @@
   .dash-controls label { flex-direction: row; align-items: center; gap: 6px; color: #4a3f35; }
   .dash-controls input[type=checkbox] { width: 18px; height: 18px; cursor: pointer; }
 
-  /* настройка форм — теперь в рекомендациях */
   .form-settings { background: #faf6f0; border-radius: 10px; padding: 14px;
     margin-bottom: 16px; border: 1px solid #e0d5c5; }
   .form-settings h4 { margin: 0 0 10px; color: #4a3f35; font-size: 15px; }
@@ -110,11 +109,16 @@
   .orders-table tr.order-done { background: #d4edda !important; }
   .orders-table tr.order-done td { color: #155724 !important; }
   .orders-table tr.order-partial { background: #fffbe6; }
+  .orders-table tr.order-return { background: #f8d7da !important; }
+  .orders-table tr.order-return td { color: #721c24 !important; }
   .done-badge { display: inline-block; margin-left: 6px; padding: 2px 8px;
     background: #4a8a4a; color: white; border-radius: 10px; font-size: 11px;
     font-weight: 600; }
   .part-badge { display: inline-block; margin-left: 6px; padding: 2px 8px;
     background: #f0ad4e; color: white; border-radius: 10px; font-size: 11px;
+    font-weight: 600; }
+  .return-badge { display: inline-block; margin-left: 6px; padding: 2px 8px;
+    background: #c0392b; color: white; border-radius: 10px; font-size: 11px;
     font-weight: 600; }
   .item-line { display: block; padding: 1px 0; }
   .item-line.done { color: #155724; font-weight: 600; }
@@ -123,6 +127,15 @@
   .rec-intro { color:#888; font-size:13px; margin-bottom: 16px; }
   .rec-empty { color:#888; padding: 20px 0; }
 
+  .returns-block { background: #fdf2f2; border-radius: 10px; padding: 14px;
+    margin-bottom: 16px; border: 1px solid #f0c0c0; }
+  .returns-block h4 { margin: 0 0 10px; color: #721c24; font-size: 15px; }
+  .return-row { display: flex; gap: 10px; align-items: baseline;
+    padding: 5px 0; border-bottom: 1px dashed #f0c0c0; font-size: 14px; }
+  .return-row:last-child { border-bottom: none; }
+  .return-row .cnt { font-weight: 700; color: #c0392b; min-width: 50px; }
+  .return-row .desc { color: #4a3f35; }
+
   .fill-block { background: #fff; border-radius: 10px; padding: 14px;
     margin-bottom: 14px; border: 1px solid #e0d5c5; }
   .fill-block-title { font-size: 15px; font-weight: 700; color: #4a3f35;
@@ -130,6 +143,8 @@
   .fill-block-title .cap { font-size: 13px; font-weight: 400; color: #6b5a3e; }
   .fill-warning { background: #fff3cd; color: #856404; padding: 8px 12px;
     border-radius: 6px; font-size: 13px; margin-bottom: 10px; }
+  .fill-return-note { background: #eaf6ea; color: #4a7a4a; padding: 6px 12px;
+    border-radius: 6px; font-size: 12px; margin-bottom: 8px; }
   .fill-cycle { display: flex; gap: 10px; align-items: baseline;
     padding: 8px 0; border-bottom: 1px dashed #e0d5c5; font-size: 14px; flex-wrap: wrap; }
   .fill-cycle:last-child { border-bottom: none; }
@@ -140,7 +155,6 @@
   .fill-chip .cnt { font-weight: 700; }
   .fill-chip .sub { color: #888; font-size: 11px; }
   .fill-cycle .cycle-total { font-weight: 600; color: #4a3f35; }
-  .fill-free { color: #4a8a4a; font-size: 13px; margin-top: 6px; }
 
   .sync-status { font-size: 12px; color: #888; margin-bottom: 10px; }
   .sync-status.error { color: #c0392b; }
@@ -190,7 +204,7 @@
   <p class="rec-intro">
     <b>Приоритет — по дате заказа</b> (раньше создан → делаем раньше).
     Заливки заполняются по порядку ароматов: сначала старые, потом новые.
-    Если аромат не влез целиком — остаток переносится в следующую заливку.
+    <b>Возвраты</b> автоматически зачитываются в счёт новых заказов.
   </p>
   <div id="recommendations"></div>
 </div>
@@ -206,12 +220,13 @@ const FORMS = ['круг','овал','прямоугольник','7 серде�
 const PACKS = ['белая','крафт'];
 const AROMA = ['апельсин','банан','баунти','клубника','лаванда','мёд','миндаль','сирень'];
 const DESIGNS = ['цветочный','новогодний'];
-const STATUS = { new:'новый', work:'в работе', done:'готов', sent:'отправлен' };
+const STATUS = { new:'новый', work:'в работе', done:'готов', sent:'отправлен', return:'возврат' };
 const PACK_BY_FORM = { '7 сердечек': 'крафт' };
 const DEFAULT_CAPACITY = { 'круг': 6, 'овал': 6, 'прямоугольник': 6, '7 сердечек': 4 };
 
 let orders = [];
 let progress = {};
+let returns = [];
 let selected = new Set();
 let hideDone = false;
 let formCapacity = { ...DEFAULT_CAPACITY };
@@ -281,19 +296,24 @@ async function loadAll() {
   try {
     const [{ data: oData, error: oErr },
            { data: pData, error: pErr },
-           { data: sData, error: sErr }] =
+           { data: sData, error: sErr },
+           { data: rData, error: rErr }] =
       await Promise.all([
         supabase.from('orders').select('*').order('id', { ascending: false }),
         supabase.from('progress').select('*'),
-        supabase.from('settings').select('*')
+        supabase.from('settings').select('*'),
+        supabase.from('returns').select('*')
       ]);
     if (oErr) throw oErr;
     if (pErr) throw pErr;
     if (sErr) throw sErr;
+    if (rErr) throw rErr;
 
     orders = (oData || []).map(normalizeOrder);
     progress = {};
     (pData || []).forEach(r => { progress[r.combo_key] = r.done; });
+
+    returns = rData || [];
 
     formCapacity = { ...DEFAULT_CAPACITY };
     (sData || []).forEach(row => {
@@ -437,13 +457,18 @@ function renderOrders() {
       </tr>
       ${orders.map(o => {
         const st = calcOrderStatus(o);
+        const isReturn = o.status === 'return';
         let rowClass = '';
         if (selected.has(o.id)) rowClass = 'selected';
-        if (st.allDone) rowClass += ' order-done';
+        if (isReturn) rowClass += ' order-return';
+        else if (st.allDone) rowClass += ' order-done';
         else if (st.anyDone) rowClass += ' order-partial';
+
         let badge = '';
-        if (st.allDone) badge = '<span class="done-badge">✓ готово</span>';
+        if (isReturn) badge = '<span class="return-badge">↩ возврат</span>';
+        else if (st.allDone) badge = '<span class="done-badge">✓ готово</span>';
         else if (st.anyDone) badge = '<span class="part-badge">частично</span>';
+
         const itemsHtml = st.perItem.map(p => {
           const cls = p.isDone ? 'done' : (p.done > 0 ? 'partial' : '');
           const suffix = p.done > 0
@@ -461,7 +486,7 @@ function renderOrders() {
           <td>${o.client}</td>
           <td>${itemsHtml}</td>
           <td>
-            <select onchange="setStatus(${o.id}, this.value)" class="badge s-${o.status}">
+            <select onchange="changeOrderStatus(${o.id}, this.value)" class="badge s-${o.status}">
               ${Object.entries(STATUS).map(([k,v]) =>
                 `<option value="${k}" ${o.status===k?'selected':''}>${v}</option>`).join('')}
             </select>
@@ -500,25 +525,69 @@ window.bulkStatus = async () => {
   const s = document.getElementById('bulkStatus').value;
   const ids = [...selected];
   try {
-    const { error } = await supabase.from('orders').update({ status: s }).in('id', ids);
-    if (error) throw error;
-    orders.forEach(o => { if (selected.has(o.id)) o.status = s; });
+    for (const id of ids) {
+      await changeOrderStatus(id, s, true);
+    }
     renderAll();
   } catch (e) { alert('Ошибка обновления: ' + e.message); }
 };
 
-window.setStatus = async (id, s) => {
+// Основная функция смены статуса с учётом возвратов
+window.changeOrderStatus = async function (id, newStatus, silent) {
+  const order = orders.find(o => o.id === id);
+  if (!order) return;
+  const oldStatus = order.status;
+  if (oldStatus === newStatus) return;
+
   try {
-    const { error } = await supabase.from('orders').update({ status: s }).eq('id', id);
+    // обновляем статус
+    const { error } = await supabase.from('orders').update({ status: newStatus }).eq('id', id);
     if (error) throw error;
-    orders.find(o=>o.id===id).status = s;
+    order.status = newStatus;
+
+    // если перевели в возврат — добавить записи в returns
+    if (newStatus === 'return' && oldStatus !== 'return') {
+      const rows = (order.items || []).map((it, i) => ({
+        id: Date.now() + i,
+        combo_key: comboKey(it.form, it.pack, it.aroma, it.design),
+        aroma: it.aroma,
+        design: it.design,
+        pack: it.pack,
+        form: it.form,
+        qty: it.qty,
+        order_id: order.id
+      }));
+      if (rows.length) {
+        const { error: rErr } = await supabase.from('returns').insert(rows);
+        if (rErr) throw rErr;
+        returns = returns.concat(rows);
+      }
+    }
+
+    // если увели из возврата — удалить записи возврата по этому заказу
+    if (oldStatus === 'return' && newStatus !== 'return') {
+      const { error: dErr } = await supabase.from('returns').delete().eq('order_id', order.id);
+      if (dErr) throw dErr;
+      returns = returns.filter(r => r.order_id !== order.id);
+    }
+
     renderAll();
-  } catch (e) { alert('Ошибка: ' + e.message); }
+  } catch (e) {
+    if (!silent) alert('Ошибка: ' + e.message);
+    else console.error(e);
+    await loadAll(); // пересинхронизация на всякий случай
+  }
 };
 
 window.delOrder = async (id) => {
   if (!confirm('Удалить заказ?')) return;
   try {
+    // если удаляем заказ в статусе возврат — чистим и возвраты
+    const order = orders.find(o => o.id === id);
+    if (order && order.status === 'return') {
+      await supabase.from('returns').delete().eq('order_id', id);
+      returns = returns.filter(r => r.order_id !== id);
+    }
     const { error } = await supabase.from('orders').delete().eq('id', id);
     if (error) throw error;
     orders = orders.filter(o=>o.id!==id);
@@ -554,7 +623,16 @@ window.saveFormCapacity = async function () {
   }
 };
 
-// --- Дашборд (без настроек форм) ---
+// --- Сводка возвратов по combo_key ---
+function getReturnsMap() {
+  const map = {};
+  (returns || []).forEach(r => {
+    map[r.combo_key] = (map[r.combo_key] || 0) + (r.qty || 0);
+  });
+  return map;
+}
+
+// --- Дашборд ---
 function renderDashboard() {
   const active = orders.filter(o => ['new','work'].includes(o.status));
   const agg = {};
@@ -781,7 +859,7 @@ window.markAllDone = async (aromaKey) => {
   } catch (e) { alert('Ошибка: ' + e.message); }
 };
 
-// --- Рекомендации (с настройкой количества форм) ---
+// --- Рекомендации ---
 function renderRecommendations() {
   const active = orders.filter(o => ['new','work'].includes(o.status));
   const cont = document.getElementById('recommendations');
@@ -801,21 +879,47 @@ function renderRecommendations() {
     v.remain = v.need - v.done;
   });
 
+  // карта возвратов: combo_key -> qty
+  const returnsMap = getReturnsMap();
+
+  // для каждой формы/аромата учитываем возвраты
   const byForm = {};
   Object.entries(agg).forEach(([k, v]) => {
     if (v.remain <= 0) return;
     const [form, pack, aroma, design] = k.split('|');
     if (!byForm[form]) byForm[form] = {};
     if (!byForm[form][aroma]) byForm[form][aroma] = {
-      remain: 0, earliestTs: Infinity, combos: []
+      remain: 0, earliestTs: Infinity, combos: [], usedFromReturn: 0
     };
     const a = byForm[form][aroma];
     a.remain += v.remain;
     if (v.earliestTs < a.earliestTs) a.earliestTs = v.earliestTs;
-    a.combos.push({ pack, design, remain: v.remain, need: v.need, done: v.done });
+    a.combos.push({ pack, design, remain: v.remain, need: v.need, done: v.done, key: k });
   });
 
-  // Настройка количества форм — сверху
+  // применяем возвраты: вычитаем из remain по каждому combo_key
+  const returnsApplied = {}; // combo_key -> сколько зачтено
+  Object.values(byForm).forEach(aromaMap => {
+    Object.values(aromaMap).forEach(a => {
+      a.combos.forEach(c => {
+        const available = returnsMap[c.key] || 0;
+        if (available > 0) {
+          const use = Math.min(available, c.remain);
+          c.remainAfterReturn = c.remain - use;
+          c.usedReturn = use;
+          returnsApplied[c.key] = (returnsApplied[c.key] || 0) + use;
+          a.usedFromReturn += use;
+        } else {
+          c.remainAfterReturn = c.remain;
+          c.usedReturn = 0;
+        }
+      });
+      // пересчитать a.remain с учётом возвратов
+      a.remain = a.combos.reduce((s,c) => s + c.remainAfterReturn, 0);
+    });
+  });
+
+  // Блок настроек форм
   const settingsHtml = `
     <div class="form-settings">
       <h4>⚙ Количество форм в наличии</h4>
@@ -833,13 +937,38 @@ function renderRecommendations() {
       <small style="color:#888">Используется для расчёта заливок ниже</small>
     </div>`;
 
+  // Блок возвратов — если есть что зачитывать
+  const totalReturns = returns.reduce((s,r) => s + (r.qty||0), 0);
+  let returnsHtml = '';
+  if (totalReturns > 0) {
+    const grouped = {};
+    returns.forEach(r => {
+      grouped[r.combo_key] = (grouped[r.combo_key] || 0) + (r.qty || 0);
+    });
+    const entries = Object.entries(grouped).sort((a,b) => b[1] - a[1]);
+    returnsHtml = `
+      <div class="returns-block">
+        <h4>🔄 Готовое саше из возвратов (${totalReturns} шт)</h4>
+        ${entries.map(([k, qty]) => {
+          const [form, pack, aroma, design] = k.split('|');
+          const used = returnsApplied[k] || 0;
+          const usedNote = used > 0 ? `<span style="color:#4a8a4a;font-size:12px;margin-left:auto">зачтено в заказах: ${used}</span>` : '';
+          return `<div class="return-row">
+            <span class="cnt">${qty} шт</span>
+            <span class="desc">${aroma} • ${design} • ${pack} • ${form}</span>
+            ${usedNote}
+          </div>`;
+        }).join('')}
+      </div>`;
+  }
+
   const formOrder = FORMS.filter(f => byForm[f]);
   if (!formOrder.length) {
-    cont.innerHTML = settingsHtml + '<p class="rec-empty">✅ Нет активных позиций для производства</p>';
+    cont.innerHTML = settingsHtml + returnsHtml + '<p class="rec-empty">✅ Нет активных позиций для производства</p>';
     return;
   }
 
-  let html = settingsHtml;
+  let html = settingsHtml + returnsHtml;
   formOrder.forEach(form => {
     const aromaMap = byForm[form];
     const cap = formCapacity[form] || 1;
@@ -851,6 +980,8 @@ function renderRecommendations() {
     });
 
     const totalNeed = aromas.reduce((s, [,v]) => s + v.remain, 0);
+    if (totalNeed <= 0) return; // всё покрыто возвратами
+
     const totalCycles = Math.ceil(totalNeed / cap);
 
     html += `<div class="fill-block">
@@ -863,6 +994,14 @@ function renderRecommendations() {
       html += `<div class="fill-warning">
         Изделий больше, чем форм (${totalNeed} > ${cap}) — потребуется ${totalCycles} заливки.
         Заливки заполняются по порядку ароматов (сначала старые заказы).
+      </div>`;
+    }
+
+    // заметка о возвратах по этой форме
+    const formReturnTotal = aromas.reduce((s, [,v]) => s + v.usedFromReturn, 0);
+    if (formReturnTotal > 0) {
+      html += `<div class="fill-return-note">
+        ↩ Учтено из возвратов по форме «${form}»: ${formReturnTotal} шт
       </div>`;
     }
 
@@ -897,8 +1036,9 @@ function renderRecommendations() {
         <span class="cycle-num">Заливка ${idx+1}</span>
         <span class="fill-items">`;
       cycle.items.forEach(it => {
-        const details = it.combos.map(c =>
-          `${c.pack}·${c.design}:${c.remain}`).join(', ');
+        const details = it.combos
+          .map(c => `${c.pack}·${c.design}:${c.remainAfterReturn !== undefined ? c.remainAfterReturn : c.remain}`)
+          .join(', ');
         html += `<span class="fill-chip">
           <span class="cnt">${it.count}× ${it.aroma}</span>
           <span class="sub">(${details})</span>
@@ -911,6 +1051,14 @@ function renderRecommendations() {
 
     html += `</div>`;
   });
+
+  // если всё покрыто возвратами — скажем
+  if (formOrder.length > 0 && formOrder.every(f => {
+    const total = Object.values(byForm[f]).reduce((s, a) => s + a.remain, 0);
+    return total <= 0;
+  })) {
+    html += '<p style="margin-top:16px;color:#4a8a4a;font-weight:600">✅ Все активные позиции покрыты возвратами — лить ничего не нужно!</p>';
+  }
 
   cont.innerHTML = html;
 }
