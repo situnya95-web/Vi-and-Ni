@@ -106,7 +106,6 @@
   .orders-table input[type=checkbox] { width: 18px; height: 18px; cursor: pointer; }
   .bulk-status-select { padding: 6px 8px; font-size: 13px; }
 
-  /* === подсветка всей строки по статусу === */
   .orders-table tr.order-status-new { background: #fff8e1; }
   .orders-table tr.order-status-new td { color: #7a5a00; }
   .orders-table tr.order-status-work { background: #e3f2fd; }
@@ -183,10 +182,8 @@
     line-height: 1.1; }
   .stats-card .lbl { font-size: 13px; color: #6b5a3e; margin-top: 6px; }
   .stats-card .sub { font-size: 11px; color: #999; margin-top: 4px; }
-
   .stats-section { margin-bottom: 24px; }
   .stats-section h3 { color: #4a3f35; font-size: 17px; margin: 0 0 12px; }
-
   .top-list { display: flex; flex-direction: column; gap: 8px; }
   .top-item { display: flex; gap: 12px; align-items: center; font-size: 14px; }
   .top-item .rank { font-weight: 700; color: #8b6f47; min-width: 24px; font-size: 16px; }
@@ -195,13 +192,30 @@
   .top-item .bar-wrap { height: 8px; background: #e8e0d5; border-radius: 4px; margin-top: 4px; overflow: hidden; }
   .top-item .bar { height: 100%; background: #8b6f47; border-radius: 4px; }
   .top-item .qty { font-weight: 700; color: #8b6f47; min-width: 60px; text-align: right; }
-
   .stats-split { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
   @media (max-width: 700px) { .stats-split { grid-template-columns: 1fr; } }
   .status-stat { display: flex; justify-content: space-between; padding: 6px 0;
     border-bottom: 1px dashed #e0d5c5; font-size: 14px; }
   .status-stat:last-child { border-bottom: none; }
   .status-stat .cnt { font-weight: 700; color: #8b6f47; }
+
+  /* === справочники === */
+  .dict-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 800px) { .dict-grid { grid-template-columns: 1fr; } }
+  .dict-block { background: #faf6f0; border-radius: 10px; padding: 14px;
+    border: 1px solid #e0d5c5; }
+  .dict-block h4 { margin: 0 0 10px; color: #4a3f35; font-size: 15px; }
+  .dict-item { display: flex; gap: 8px; align-items: center; padding: 6px 0;
+    border-bottom: 1px dashed #e0d5c5; font-size: 14px; }
+  .dict-item:last-child { border-bottom: none; }
+  .dict-item .val { flex: 1; }
+  .dict-item .del { background: #e8e0d5; color: #c0392b; border: none;
+    padding: 3px 8px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+  .dict-item .del:hover { background: #c0392b; color: white; }
+  .dict-add { display: flex; gap: 8px; margin-top: 10px; }
+  .dict-add input { flex: 1; }
+  .dict-add button { background: #4a8a4a; color: white; border: none;
+    padding: 8px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -214,6 +228,7 @@
   <button data-tab="dash">📊 Что делать</button>
   <button data-tab="rec">🧭 Рекомендации</button>
   <button data-tab="stats">📈 Статистика</button>
+  <button data-tab="dict">⚙ Справочники</button>
   <button class="refresh-btn" onclick="refreshNow()">🔄 Обновить</button>
 </div>
 
@@ -258,6 +273,15 @@
   <div id="stats"></div>
 </div>
 
+<div id="tab-dict" class="card" style="display:none">
+  <h3>⚙ Справочники</h3>
+  <p style="color:#888;font-size:13px">
+    Здесь можно добавлять и удалять ароматы, формы, упаковки и дизайны.
+    Изменения сохраняются в облаке и сразу появляются в выпадающих списках.
+  </p>
+  <div id="dictionaries"></div>
+</div>
+
 <script type="module">
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -265,10 +289,14 @@ const SUPABASE_URL = 'https://dmdskiuzztayutvedbtz.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_pJrVfSxG3JbL5lyisCQBXQ_QD2OMMsT';
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const FORMS = ['круг','овал','прямоугольник','7 сердечек'];
-const PACKS = ['белая','крафт'];
-const AROMA = ['апельсин','банан','баунти','клубника','лаванда','мёд','миндаль','сирень'];
-const DESIGNS = ['цветочный','новогодний'];
+// значения по умолчанию (используются, если в settings ещё нет словарей)
+const DEFAULT_DICTS = {
+  aroma: ['апельсин','банан','баунти','клубника','лаванда','мёд','миндаль','сирень'],
+  form:  ['круг','овал','прямоугольник','7 сердечек'],
+  pack:  ['белая','крафт'],
+  design:['цветочный','новогодний']
+};
+
 const STATUS = { new:'новый', work:'в работе', done:'готов', sent:'отправлен', return:'возврат', completed:'завершён' };
 const PACK_BY_FORM = { '7 сердечек': 'крафт' };
 const DEFAULT_CAPACITY = { 'круг': 6, 'овал': 6, 'прямоугольник': 6, '7 сердечек': 4 };
@@ -279,6 +307,12 @@ let returns = [];
 let selected = new Set();
 let hideDone = false;
 let formCapacity = { ...DEFAULT_CAPACITY };
+
+// Актуальные справочники (могут меняться через вкладку «Справочники»)
+let AROMA = [...DEFAULT_DICTS.aroma];
+let FORMS = [...DEFAULT_DICTS.form];
+let PACKS = [...DEFAULT_DICTS.pack];
+let DESIGNS = [...DEFAULT_DICTS.design];
 
 function comboKey(f, p, a, d) { return `${f}|${p}|${a}|${d}`; }
 function orderTime(o) { const t = Date.parse(o.date); return isNaN(t) ? o.id : t; }
@@ -303,7 +337,7 @@ function setSyncStatus(text, cls) {
 }
 
 const TAB_KEY = 'sashe_active_tab';
-const TABS = ['new','orders','dash','rec','stats'];
+const TABS = ['new','orders','dash','rec','stats','dict'];
 
 function switchTab(tab) {
   if (!TABS.includes(tab)) tab = 'new';
@@ -318,6 +352,7 @@ function switchTab(tab) {
   if (tab === 'dash') renderDashboard();
   if (tab === 'rec') renderRecommendations();
   if (tab === 'stats') renderStats();
+  if (tab === 'dict') renderDictionaries();
 }
 
 document.querySelectorAll('.tabs button[data-tab]').forEach(b => {
@@ -329,6 +364,9 @@ function renderAll() {
   renderDashboard();
   renderRecommendations();
   renderStats();
+  if (document.getElementById('tab-dict').style.display !== 'none') {
+    renderDictionaries();
+  }
 }
 
 function normalizeOrder(o) {
@@ -360,18 +398,30 @@ async function loadAll() {
     if (sErr) throw sErr;
     if (rErr) throw rErr;
 
+    // Справочники из settings
+    AROMA = [...DEFAULT_DICTS.aroma];
+    FORMS = [...DEFAULT_DICTS.form];
+    PACKS = [...DEFAULT_DICTS.pack];
+    DESIGNS = [...DEFAULT_DICTS.design];
+    formCapacity = { ...DEFAULT_CAPACITY };
+
+    (sData || []).forEach(row => {
+      if (row.key === 'form_capacity' && row.value) {
+        Object.assign(formCapacity, row.value);
+      }
+      if (row.key === 'dictionaries' && row.value) {
+        if (Array.isArray(row.value.aroma)) AROMA = row.value.aroma.slice();
+        if (Array.isArray(row.value.form)) FORMS = row.value.form.slice();
+        if (Array.isArray(row.value.pack)) PACKS = row.value.pack.slice();
+        if (Array.isArray(row.value.design)) DESIGNS = row.value.design.slice();
+      }
+    });
+
     orders = (oData || []).map(normalizeOrder);
     progress = {};
     (pData || []).forEach(r => { progress[r.combo_key] = r.done; });
 
     returns = rData || [];
-
-    formCapacity = { ...DEFAULT_CAPACITY };
-    (sData || []).forEach(row => {
-      if (row.key === 'form_capacity' && row.value) {
-        Object.assign(formCapacity, row.value);
-      }
-    });
 
     setSyncStatus('✓ Синхронизировано с облаком · ' + mskNow() + ' МСК', 'ok');
     renderAll();
@@ -384,6 +434,26 @@ async function loadAll() {
 window.refreshNow = async () => {
   setSyncStatus('Обновление…');
   await loadAll();
+};
+
+// --- Сохранение справочников ---
+window.saveDictionaries = async function() {
+  const payload = {
+    aroma: AROMA,
+    form: FORMS,
+    pack: PACKS,
+    design: DESIGNS
+  };
+  try {
+    const { error } = await supabase.from('settings').upsert(
+      { key: 'dictionaries', value: payload, updated_at: new Date().toISOString() },
+      { onConflict: 'key' }
+    );
+    if (error) throw error;
+    renderAll();
+  } catch (e) {
+    alert('Ошибка сохранения справочников: ' + e.message);
+  }
 };
 
 // --- Форма заказа ---
@@ -1158,19 +1228,17 @@ function renderStats() {
     return;
   }
 
-  // Общие счётчики
   const totalOrders = orders.length;
   const byStatus = {};
   Object.keys(STATUS).forEach(k => byStatus[k] = 0);
   orders.forEach(o => { byStatus[o.status] = (byStatus[o.status] || 0) + 1; });
 
-  // Считаем выполненными: статус готов/отправлен/завершён ИЛИ все позиции сделаны
   let doneOrders = 0;
   let totalMade = 0;
   let totalOrdered = 0;
-  const topMap = {};      // comboKey -> qty
-  const aromaMap = {};    // aroma -> qty
-  const formMap = {};     // form -> {ordered, made}
+  const topMap = {};
+  const aromaMap = {};
+  const formMap = {};
   const packMap = {};
   const designMap = {};
 
@@ -1189,12 +1257,8 @@ function renderStats() {
 
       if (!formMap[it.form]) formMap[it.form] = { ordered: 0, made: 0 };
       formMap[it.form].ordered += it.qty;
-
-      // сделано — берём min(progress, need) по этому comboKey в рамках заказа
-      // но для простоты: считаем progress[comboKey] как «сделано всего» (без разбивки по заказам)
     });
 
-    // сделано по заказу: min(progress, need) по каждой позиции
     (o.items || []).forEach(it => {
       const k = comboKey(it.form, it.pack, it.aroma, it.design);
       const done = progress[k] || 0;
@@ -1205,43 +1269,23 @@ function renderStats() {
     });
   });
 
-  // Топ-10
-  const topEntries = Object.entries(topMap)
-    .sort((a,b) => b[1] - a[1])
-    .slice(0, 10);
+  const topEntries = Object.entries(topMap).sort((a,b) => b[1] - a[1]).slice(0, 10);
   const maxQty = topEntries.length ? topEntries[0][1] : 1;
-
-  // ароматы
   const aromaEntries = Object.entries(aromaMap).sort((a,b) => b[1] - a[1]);
   const maxAroma = aromaEntries.length ? aromaEntries[0][1] : 1;
-
-  // формы
-  const formEntries = FORMS.filter(f => formMap[f]).map(f => ({
-    form: f, ...formMap[f]
-  })).sort((a,b) => b.ordered - a.ordered);
+  const formEntries = FORMS.filter(f => formMap[f]).map(f => ({ form: f, ...formMap[f] }))
+    .sort((a,b) => b.ordered - a.ordered);
 
   let html = `
     <div class="stats-grid">
-      <div class="stats-card">
-        <div class="num">${totalOrders}</div>
-        <div class="lbl">Всего заказов</div>
-        <div class="sub">все статусы</div>
-      </div>
-      <div class="stats-card">
-        <div class="num" style="color:#4a8a4a">${doneOrders}</div>
-        <div class="lbl">Выполнено</div>
-        <div class="sub">готов / отправлен / завершён</div>
-      </div>
-      <div class="stats-card">
-        <div class="num">${totalMade}</div>
-        <div class="lbl">Саше изготовлено</div>
-        <div class="sub">из ${totalOrdered} заказанных</div>
-      </div>
-      <div class="stats-card">
-        <div class="num">${totalOrdered - totalMade}</div>
-        <div class="lbl">Осталось сделать</div>
-        <div class="sub">по всем заказам</div>
-      </div>
+      <div class="stats-card"><div class="num">${totalOrders}</div>
+        <div class="lbl">Всего заказов</div><div class="sub">все статусы</div></div>
+      <div class="stats-card"><div class="num" style="color:#4a8a4a">${doneOrders}</div>
+        <div class="lbl">Выполнено</div><div class="sub">готов / отправлен / завершён</div></div>
+      <div class="stats-card"><div class="num">${totalMade}</div>
+        <div class="lbl">Саше изготовлено</div><div class="sub">из ${totalOrdered} заказанных</div></div>
+      <div class="stats-card"><div class="num">${totalOrdered - totalMade}</div>
+        <div class="lbl">Осталось сделать</div><div class="sub">по всем заказам</div></div>
     </div>
 
     <div class="stats-section">
@@ -1284,27 +1328,72 @@ function renderStats() {
         ${formEntries.length ? `<table>
           <tr><th>Форма</th><th>Заказано</th><th>Сделано</th><th>Осталось</th></tr>
           ${formEntries.map(f => `<tr>
-            <td>${f.form}</td>
-            <td>${f.ordered}</td>
+            <td>${f.form}</td><td>${f.ordered}</td>
             <td><b style="color:#4a8a4a">${f.made}</b></td>
             <td><b style="color:#c0392b">${f.ordered - f.made}</b></td>
           </tr>`).join('')}
         </table>` : '<p style="color:#888">Пока нет данных</p>'}
       </div>
-
       <div class="stats-section">
         <h3>📊 По статусам</h3>
         ${Object.entries(STATUS).map(([k,v]) => `
-          <div class="status-stat">
-            <span>${v}</span>
-            <span class="cnt">${byStatus[k] || 0}</span>
-          </div>`).join('')}
+          <div class="status-stat"><span>${v}</span>
+            <span class="cnt">${byStatus[k] || 0}</span></div>`).join('')}
       </div>
     </div>
   `;
 
   cont.innerHTML = html;
 }
+
+// --- Справочники ---
+function renderDictBlock(title, key, arr) {
+  return `<div class="dict-block">
+    <h4>${title}</h4>
+    ${arr.map((v, i) => `
+      <div class="dict-item">
+        <span class="val">${v}</span>
+        <button class="del" onclick="removeDictItem('${key}', ${i})">✕</button>
+      </div>`).join('')}
+    <div class="dict-add">
+      <input id="dict-add-${key}" placeholder="новое значение...">
+      <button onclick="addDictItem('${key}')">Добавить</button>
+    </div>
+  </div>`;
+}
+
+function renderDictionaries() {
+  const cont = document.getElementById('dictionaries');
+  cont.innerHTML = `
+    <div class="dict-grid">
+      ${renderDictBlock('🌸 Ароматы', 'aroma', AROMA)}
+      ${renderDictBlock('📐 Формы', 'form', FORMS)}
+      ${renderDictBlock('📦 Упаковки', 'pack', PACKS)}
+      ${renderDictBlock('🎨 Дизайны', 'design', DESIGNS)}
+    </div>
+  `;
+}
+
+window.addDictItem = async function(key) {
+  const inp = document.getElementById('dict-add-' + key);
+  const val = (inp.value || '').trim();
+  if (!val) return;
+  if (key === 'aroma') AROMA.push(val);
+  else if (key === 'form') FORMS.push(val);
+  else if (key === 'pack') PACKS.push(val);
+  else if (key === 'design') DESIGNS.push(val);
+  await saveDictionaries();
+  renderDictionaries();
+};
+
+window.removeDictItem = async function(key, idx) {
+  const arr = key === 'aroma' ? AROMA : key === 'form' ? FORMS : key === 'pack' ? PACKS : DESIGNS;
+  const val = arr[idx];
+  if (!confirm(`Удалить «${val}» из справочника?`)) return;
+  arr.splice(idx, 1);
+  await saveDictionaries();
+  renderDictionaries();
+};
 
 // Инициализация
 window.addItemRow();
