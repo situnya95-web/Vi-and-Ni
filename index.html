@@ -98,6 +98,13 @@
   .orders-table input[type=checkbox] { width: 18px; height: 18px; cursor: pointer; }
   .bulk-status-select { padding: 6px 8px; font-size: 13px; }
 
+  /* зеленая подсветка сделанных заказов */
+  .orders-table tr.order-done { background: #eaf6ea; }
+  .orders-table tr.order-done td { color: #4a7a4a; }
+  .done-badge { display: inline-block; margin-left: 6px; padding: 2px 8px;
+    background: #4a8a4a; color: white; border-radius: 10px; font-size: 11px;
+    font-weight: 600; }
+
   .rec-intro { color:#888; font-size:13px; margin-bottom: 16px; }
   .rec-empty { color:#888; padding: 20px 0; }
 
@@ -324,6 +331,18 @@ window.saveOrder = async function () {
   }
 };
 
+// --- Проверка, готов ли заказ ---
+// Заказ считается готовым, если для каждой его позиции (по ключу) уже набрано done >= qty
+function isOrderDone(order) {
+  if (!order.items || !order.items.length) return false;
+  for (const it of order.items) {
+    const k = comboKey(it.form, it.pack, it.aroma, it.design);
+    const done = progress[k] || 0;
+    if (done < it.qty) return false;
+  }
+  return true;
+}
+
 // --- Список заказов ---
 function renderOrders() {
   const cont = document.getElementById('ordersList');
@@ -363,14 +382,16 @@ function renderOrders() {
         </th>
         <th>Дата</th><th>Клиент</th><th>Позиции</th><th>Статус</th><th></th>
       </tr>
-      ${orders.map(o => `
-        <tr class="${selected.has(o.id)?'selected':''}">
+      ${orders.map(o => {
+        const done = isOrderDone(o);
+        return `
+        <tr class="${selected.has(o.id)?'selected':''} ${done?'order-done':''}">
           <td>
             <input type="checkbox"
               ${selected.has(o.id)?'checked':''}
               onchange="toggleOne(${o.id}, this.checked)">
           </td>
-          <td>${o.date}</td>
+          <td>${o.date}${done?'<span class="done-badge">✓ готово</span>':''}</td>
           <td>${o.client}</td>
           <td>${o.items.map(i =>
             `${i.qty} шт • ${i.aroma} • ${i.design} • ${i.pack} • ${i.form}`).join('<br>')}</td>
@@ -381,7 +402,8 @@ function renderOrders() {
             </select>
           </td>
           <td><button class="danger" onclick="delOrder(${o.id})">Удалить</button></td>
-        </tr>`).join('')}
+        </tr>`;
+      }).join('')}
     </table>`;
 }
 
@@ -631,12 +653,14 @@ window.markDone = async (key, qtyStr) => {
   const newVal = Math.min(need, cur + qty);
   progress[key] = newVal;
   renderDashboard();
+  renderOrders();
   await saveProgressKey(key, newVal);
 };
 
 window.resetDone = async (key) => {
   delete progress[key];
   renderDashboard();
+  renderOrders();
   try {
     const { error } = await supabase.from('progress').delete().eq('combo_key', key);
     if (error) throw error;
@@ -658,6 +682,7 @@ window.markAllDone = async (aromaKey) => {
     return { combo_key: k, done: need, updated_at: new Date().toISOString() };
   });
   renderDashboard();
+  renderOrders();
   try {
     const { error } = await supabase.from('progress').upsert(upserts, { onConflict: 'combo_key' });
     if (error) throw error;
