@@ -102,15 +102,25 @@
     font-size: 14px; }
   .bulk-bar .count { font-weight: 600; color: #4a3f35; }
   .bulk-bar button:disabled { opacity: .4; cursor: not-allowed; }
-  .orders-table tr.selected { background: #fff7e6; }
+  .orders-table tr.selected { outline: 2px solid #f0ad4e; outline-offset: -2px; }
   .orders-table input[type=checkbox] { width: 18px; height: 18px; cursor: pointer; }
   .bulk-status-select { padding: 6px 8px; font-size: 13px; }
 
-  .orders-table tr.order-done { background: #d4edda !important; }
-  .orders-table tr.order-done td { color: #155724 !important; }
-  .orders-table tr.order-partial { background: #fffbe6; }
-  .orders-table tr.order-return { background: #f8d7da !important; }
-  .orders-table tr.order-return td { color: #721c24 !important; }
+  /* === подсветка всей строки по статусу === */
+  .orders-table tr.order-status-new { background: #fff8e1; }
+  .orders-table tr.order-status-new td { color: #7a5a00; }
+  .orders-table tr.order-status-work { background: #e3f2fd; }
+  .orders-table tr.order-status-work td { color: #0d47a1; }
+  .orders-table tr.order-status-done { background: #e8f5e9; }
+  .orders-table tr.order-status-done td { color: #1b5e20; }
+  .orders-table tr.order-status-sent { background: #f3e5f5; }
+  .orders-table tr.order-status-sent td { color: #4a148c; }
+  .orders-table tr.order-status-return { background: #fdecea; }
+  .orders-table tr.order-status-return td { color: #721c24; }
+  .orders-table tr.order-status-completed { background: #eceff1; }
+  .orders-table tr.order-status-completed td { color: #37474f; }
+
+  /* бейджи */
   .done-badge { display: inline-block; margin-left: 6px; padding: 2px 8px;
     background: #4a8a4a; color: white; border-radius: 10px; font-size: 11px;
     font-weight: 600; }
@@ -121,8 +131,7 @@
     background: #c0392b; color: white; border-radius: 10px; font-size: 11px;
     font-weight: 600; }
   .item-line { display: block; padding: 1px 0; }
-  .item-line.done { color: #155724; font-weight: 600; }
-  .item-line.partial { color: #856404; }
+  .item-line.done { font-weight: 600; }
 
   .rec-intro { color:#888; font-size:13px; margin-bottom: 16px; }
   .rec-empty { color:#888; padding: 20px 0; }
@@ -463,22 +472,17 @@ function renderOrders() {
       </tr>
       ${orders.map(o => {
         const st = calcOrderStatus(o);
-        const isReturn = o.status === 'return';
-        const isCompleted = o.status === 'completed';
-        let rowClass = '';
-        if (selected.has(o.id)) rowClass = 'selected';
-        if (isReturn) rowClass += ' order-return';
-        else if (st.allDone) rowClass += ' order-done';
-        else if (st.anyDone) rowClass += ' order-partial';
+        const statusClass = 'order-status-' + o.status;
+        const rowClass = (selected.has(o.id) ? 'selected ' : '') + statusClass;
 
         let badge = '';
-        if (isReturn) badge = '<span class="return-badge">↩ возврат</span>';
-        else if (isCompleted) badge = '<span class="done-badge" style="background:#6c757d">✓ завершён</span>';
+        if (o.status === 'return') badge = '<span class="return-badge">↩ возврат</span>';
+        else if (o.status === 'completed') badge = '<span class="done-badge" style="background:#6c757d">✓ завершён</span>';
         else if (st.allDone) badge = '<span class="done-badge">✓ готово</span>';
         else if (st.anyDone) badge = '<span class="part-badge">частично</span>';
 
         const itemsHtml = st.perItem.map(p => {
-          const cls = p.isDone ? 'done' : (p.done > 0 ? 'partial' : '');
+          const cls = p.isDone ? 'done' : '';
           const suffix = p.done > 0
             ? ` <small>[сделано ${p.done}/${p.qty}]</small>` : '';
           return `<span class="item-line ${cls}">${p.qty} шт • ${p.it.aroma} • ${p.it.design} • ${p.it.pack} • ${p.it.form}${suffix}</span>`;
@@ -866,13 +870,11 @@ window.useReturn = async function(comboKey) {
   const qty = inp ? parseInt(inp.value, 10) : 0;
   if (!qty || qty <= 0) return alert('Введите количество больше 0');
 
-  // группируем записи returns по combo_key (может быть несколько заказов)
   const matching = returns.filter(r => r.combo_key === comboKey);
   const totalAvail = matching.reduce((s, r) => s + (r.qty || 0), 0);
   if (qty > totalAvail) return alert(`Доступно только ${totalAvail} шт`);
 
   try {
-    // распределяем списание по записям (сначала старые)
     let left = qty;
     const sorted = matching.slice().sort((a, b) => a.id - b.id);
     const affectedOrders = new Set();
@@ -896,7 +898,6 @@ window.useReturn = async function(comboKey) {
 
     returns = returns.filter(r => r.qty > 0);
 
-    // проверяем заказы, чьи возвраты затронуты: если у заказа больше нет записей в returns → статус completed
     for (const oid of affectedOrders) {
       const stillHas = returns.some(r => r.order_id === oid);
       if (!stillHas) {
