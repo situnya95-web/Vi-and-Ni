@@ -120,7 +120,6 @@
   .orders-table tr.order-status-completed { background: #eceff1; }
   .orders-table tr.order-status-completed td { color: #37474f; }
 
-  /* бейджи */
   .done-badge { display: inline-block; margin-left: 6px; padding: 2px 8px;
     background: #4a8a4a; color: white; border-radius: 10px; font-size: 11px;
     font-weight: 600; }
@@ -174,6 +173,35 @@
   .sync-status { font-size: 12px; color: #888; margin-bottom: 10px; }
   .sync-status.error { color: #c0392b; }
   .sync-status.ok { color: #4a8a4a; }
+
+  /* === статистика === */
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px; margin-bottom: 20px; }
+  .stats-card { background: #faf6f0; border-radius: 10px; padding: 16px;
+    text-align: center; border: 1px solid #e0d5c5; }
+  .stats-card .num { font-size: 28px; font-weight: 800; color: #8b6f47;
+    line-height: 1.1; }
+  .stats-card .lbl { font-size: 13px; color: #6b5a3e; margin-top: 6px; }
+  .stats-card .sub { font-size: 11px; color: #999; margin-top: 4px; }
+
+  .stats-section { margin-bottom: 24px; }
+  .stats-section h3 { color: #4a3f35; font-size: 17px; margin: 0 0 12px; }
+
+  .top-list { display: flex; flex-direction: column; gap: 8px; }
+  .top-item { display: flex; gap: 12px; align-items: center; font-size: 14px; }
+  .top-item .rank { font-weight: 700; color: #8b6f47; min-width: 24px; font-size: 16px; }
+  .top-item .info { flex: 1; }
+  .top-item .name { font-weight: 600; color: #4a3f35; }
+  .top-item .bar-wrap { height: 8px; background: #e8e0d5; border-radius: 4px; margin-top: 4px; overflow: hidden; }
+  .top-item .bar { height: 100%; background: #8b6f47; border-radius: 4px; }
+  .top-item .qty { font-weight: 700; color: #8b6f47; min-width: 60px; text-align: right; }
+
+  .stats-split { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 700px) { .stats-split { grid-template-columns: 1fr; } }
+  .status-stat { display: flex; justify-content: space-between; padding: 6px 0;
+    border-bottom: 1px dashed #e0d5c5; font-size: 14px; }
+  .status-stat:last-child { border-bottom: none; }
+  .status-stat .cnt { font-weight: 700; color: #8b6f47; }
 </style>
 </head>
 <body>
@@ -185,6 +213,7 @@
   <button data-tab="orders">📋 Заказы</button>
   <button data-tab="dash">📊 Что делать</button>
   <button data-tab="rec">🧭 Рекомендации</button>
+  <button data-tab="stats">📈 Статистика</button>
   <button class="refresh-btn" onclick="refreshNow()">🔄 Обновить</button>
 </div>
 
@@ -222,6 +251,11 @@
     <b>Возвраты</b> можно использовать вручную кнопкой «Использовать».
   </p>
   <div id="recommendations"></div>
+</div>
+
+<div id="tab-stats" class="card" style="display:none">
+  <h3>📈 Статистика</h3>
+  <div id="stats"></div>
 </div>
 
 <script type="module">
@@ -269,7 +303,7 @@ function setSyncStatus(text, cls) {
 }
 
 const TAB_KEY = 'sashe_active_tab';
-const TABS = ['new','orders','dash','rec'];
+const TABS = ['new','orders','dash','rec','stats'];
 
 function switchTab(tab) {
   if (!TABS.includes(tab)) tab = 'new';
@@ -283,6 +317,7 @@ function switchTab(tab) {
   if (tab === 'orders') renderOrders();
   if (tab === 'dash') renderDashboard();
   if (tab === 'rec') renderRecommendations();
+  if (tab === 'stats') renderStats();
 }
 
 document.querySelectorAll('.tabs button[data-tab]').forEach(b => {
@@ -293,6 +328,7 @@ function renderAll() {
   renderOrders();
   renderDashboard();
   renderRecommendations();
+  renderStats();
 }
 
 function normalizeOrder(o) {
@@ -1110,6 +1146,162 @@ function renderRecommendations() {
   })) {
     html += '<p style="margin-top:16px;color:#4a8a4a;font-weight:600">✅ Все активные позиции покрыты возвратами — лить ничего не нужно!</p>';
   }
+
+  cont.innerHTML = html;
+}
+
+// --- Статистика ---
+function renderStats() {
+  const cont = document.getElementById('stats');
+  if (!orders.length) {
+    cont.innerHTML = '<p style="color:#888">Заказов пока нет — статистика появится после первых заказов</p>';
+    return;
+  }
+
+  // Общие счётчики
+  const totalOrders = orders.length;
+  const byStatus = {};
+  Object.keys(STATUS).forEach(k => byStatus[k] = 0);
+  orders.forEach(o => { byStatus[o.status] = (byStatus[o.status] || 0) + 1; });
+
+  // Считаем выполненными: статус готов/отправлен/завершён ИЛИ все позиции сделаны
+  let doneOrders = 0;
+  let totalMade = 0;
+  let totalOrdered = 0;
+  const topMap = {};      // comboKey -> qty
+  const aromaMap = {};    // aroma -> qty
+  const formMap = {};     // form -> {ordered, made}
+  const packMap = {};
+  const designMap = {};
+
+  orders.forEach(o => {
+    const st = calcOrderStatus(o);
+    const isFinal = ['done','sent','completed'].includes(o.status) || st.allDone;
+    if (isFinal) doneOrders++;
+
+    (o.items || []).forEach(it => {
+      const k = comboKey(it.form, it.pack, it.aroma, it.design);
+      topMap[k] = (topMap[k] || 0) + it.qty;
+      aromaMap[it.aroma] = (aromaMap[it.aroma] || 0) + it.qty;
+      packMap[it.pack] = (packMap[it.pack] || 0) + it.qty;
+      designMap[it.design] = (designMap[it.design] || 0) + it.qty;
+      totalOrdered += it.qty;
+
+      if (!formMap[it.form]) formMap[it.form] = { ordered: 0, made: 0 };
+      formMap[it.form].ordered += it.qty;
+
+      // сделано — берём min(progress, need) по этому comboKey в рамках заказа
+      // но для простоты: считаем progress[comboKey] как «сделано всего» (без разбивки по заказам)
+    });
+
+    // сделано по заказу: min(progress, need) по каждой позиции
+    (o.items || []).forEach(it => {
+      const k = comboKey(it.form, it.pack, it.aroma, it.design);
+      const done = progress[k] || 0;
+      const made = Math.min(done, it.qty);
+      totalMade += made;
+      if (!formMap[it.form]) formMap[it.form] = { ordered: 0, made: 0 };
+      formMap[it.form].made += made;
+    });
+  });
+
+  // Топ-10
+  const topEntries = Object.entries(topMap)
+    .sort((a,b) => b[1] - a[1])
+    .slice(0, 10);
+  const maxQty = topEntries.length ? topEntries[0][1] : 1;
+
+  // ароматы
+  const aromaEntries = Object.entries(aromaMap).sort((a,b) => b[1] - a[1]);
+  const maxAroma = aromaEntries.length ? aromaEntries[0][1] : 1;
+
+  // формы
+  const formEntries = FORMS.filter(f => formMap[f]).map(f => ({
+    form: f, ...formMap[f]
+  })).sort((a,b) => b.ordered - a.ordered);
+
+  let html = `
+    <div class="stats-grid">
+      <div class="stats-card">
+        <div class="num">${totalOrders}</div>
+        <div class="lbl">Всего заказов</div>
+        <div class="sub">все статусы</div>
+      </div>
+      <div class="stats-card">
+        <div class="num" style="color:#4a8a4a">${doneOrders}</div>
+        <div class="lbl">Выполнено</div>
+        <div class="sub">готов / отправлен / завершён</div>
+      </div>
+      <div class="stats-card">
+        <div class="num">${totalMade}</div>
+        <div class="lbl">Саше изготовлено</div>
+        <div class="sub">из ${totalOrdered} заказанных</div>
+      </div>
+      <div class="stats-card">
+        <div class="num">${totalOrdered - totalMade}</div>
+        <div class="lbl">Осталось сделать</div>
+        <div class="sub">по всем заказам</div>
+      </div>
+    </div>
+
+    <div class="stats-section">
+      <h3>🏆 Топ-10 популярных саше</h3>
+      ${topEntries.length ? `<div class="top-list">
+        ${topEntries.map(([k, qty], idx) => {
+          const [form, pack, aroma, design] = k.split('|');
+          const pct = Math.round(qty / maxQty * 100);
+          return `<div class="top-item">
+            <span class="rank">${idx+1}</span>
+            <span class="info">
+              <div class="name">${aroma} • ${design} • ${pack} • ${form}</div>
+              <div class="bar-wrap"><div class="bar" style="width:${pct}%"></div></div>
+            </span>
+            <span class="qty">${qty} шт</span>
+          </div>`;
+        }).join('')}
+      </div>` : '<p style="color:#888">Пока нет данных</p>'}
+    </div>
+
+    <div class="stats-section">
+      <h3>🌸 По ароматам</h3>
+      ${aromaEntries.length ? `<div class="top-list">
+        ${aromaEntries.map(([aroma, qty]) => {
+          const pct = Math.round(qty / maxAroma * 100);
+          return `<div class="top-item">
+            <span class="info">
+              <div class="name">${aroma}</div>
+              <div class="bar-wrap"><div class="bar" style="width:${pct}%;background:#c9a66b"></div></div>
+            </span>
+            <span class="qty">${qty} шт</span>
+          </div>`;
+        }).join('')}
+      </div>` : '<p style="color:#888">Пока нет данных</p>'}
+    </div>
+
+    <div class="stats-split">
+      <div class="stats-section">
+        <h3>📐 По формам</h3>
+        ${formEntries.length ? `<table>
+          <tr><th>Форма</th><th>Заказано</th><th>Сделано</th><th>Осталось</th></tr>
+          ${formEntries.map(f => `<tr>
+            <td>${f.form}</td>
+            <td>${f.ordered}</td>
+            <td><b style="color:#4a8a4a">${f.made}</b></td>
+            <td><b style="color:#c0392b">${f.ordered - f.made}</b></td>
+          </tr>`).join('')}
+        </table>` : '<p style="color:#888">Пока нет данных</p>'}
+      </div>
+
+      <div class="stats-section">
+        <h3>📊 По статусам</h3>
+        ${Object.entries(STATUS).map(([k,v]) => `
+          <div class="status-stat">
+            <span>${v}</span>
+            <span class="cnt">${byStatus[k] || 0}</span>
+          </div>`).join('')}
+      </div>
+    </div>
+  `;
 
   cont.innerHTML = html;
 }
