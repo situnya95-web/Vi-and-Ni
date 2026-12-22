@@ -34,6 +34,7 @@
   .s-new { background: #fff3cd; } .s-work { background: #cce5ff; }
   .s-done { background: #d4edda; } .s-sent { background: #e2d9f3; }
   .s-return { background: #f8d7da; } .s-completed { background: #e2e3e5; color: #383d41; }
+  .s-return_used { background: #d1ecf1; color: #0c5460; }
   .stat { display: inline-block; margin: 6px 10px 6px 0; padding: 10px 16px;
     background: #faf6f0; border-radius: 8px; }
   .stat b { font-size: 20px; color: #8b6f47; }
@@ -77,6 +78,7 @@
   .design-tag { display: inline-block; padding: 2px 8px; border-radius: 10px;
     font-size: 12px; background: #f0e8dc; color: #6b5a3e; }
   .design-tag.ng { background: #e6f0e6; color: #4a7a4a; }
+  .design-tag.nd { background: #f5f5f5; color: #888; }
 
   .form-summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
   .form-chip { background: #faf6f0; border-radius: 8px; padding: 8px 14px;
@@ -118,6 +120,8 @@
   .orders-table tr.order-status-return td { color: #721c24; }
   .orders-table tr.order-status-completed { background: #eceff1; }
   .orders-table tr.order-status-completed td { color: #37474f; }
+  .orders-table tr.order-status-return_used { background: #e2f0f3; }
+  .orders-table tr.order-status-return_used td { color: #0c5460; }
 
   .done-badge { display: inline-block; margin-left: 6px; padding: 2px 8px;
     background: #4a8a4a; color: white; border-radius: 10px; font-size: 11px;
@@ -127,6 +131,9 @@
     font-weight: 600; }
   .return-badge { display: inline-block; margin-left: 6px; padding: 2px 8px;
     background: #c0392b; color: white; border-radius: 10px; font-size: 11px;
+    font-weight: 600; }
+  .return-used-badge { display: inline-block; margin-left: 6px; padding: 2px 8px;
+    background: #0c5460; color: white; border-radius: 10px; font-size: 11px;
     font-weight: 600; }
   .item-line { display: block; padding: 1px 0; }
   .item-line.done { font-weight: 600; }
@@ -197,12 +204,8 @@
   .top-item .bar-wrap { height: 8px; background: #e8e0d5; border-radius: 4px; margin-top: 4px; overflow: hidden; }
   .top-item .bar { height: 100%; background: #8b6f47; border-radius: 4px; }
   .top-item .qty { font-weight: 700; color: #8b6f47; min-width: 60px; text-align: right; }
-  .stats-split { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .stats-split { display: grid; grid-template-columns: 1fr; gap: 20px; }
   @media (max-width: 700px) { .stats-split { grid-template-columns: 1fr; } }
-  .status-stat { display: flex; justify-content: space-between; padding: 6px 0;
-    border-bottom: 1px dashed #e0d5c5; font-size: 14px; }
-  .status-stat:last-child { border-bottom: none; }
-  .status-stat .cnt { font-weight: 700; color: #8b6f47; }
 
   .dict-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
   @media (max-width: 800px) { .dict-grid { grid-template-columns: 1fr; } }
@@ -214,9 +217,9 @@
   .dict-item:last-child { border-bottom: none; }
   .dict-item .val { flex: 1; min-width: 140px; }
   .dict-item input.rename-input { flex: 1; min-width: 140px; padding: 6px 8px; font-size: 14px; }
-  .dict-item .pack-rule { display: flex; gap: 4px; align-items: center; font-size: 12px;
-    color: #6b5a3e; }
-  .dict-item .pack-rule select { padding: 4px 6px; font-size: 13px; }
+  .form-rules { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding: 6px 0 6px 12px; border-left: 2px solid #d4c5b0; width: 100%; }
+  .rule-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; color: #6b5a3e; }
+  .rule-group label { flex-direction: row; align-items: center; gap: 4px; font-size: 12px; color: #4a3f35; cursor: pointer; }
   .dict-item .btn-sm { background: #e8e0d5; color: #4a3f35; border: none;
     padding: 4px 8px; border-radius: 6px; cursor: pointer; font-size: 12px; }
   .dict-item .btn-sm:hover { background: #4a8a4a; color: white; }
@@ -294,8 +297,7 @@
   <h3>⚙ Справочники</h3>
   <p style="color:#888;font-size:13px">
     Названия можно редактировать (с миграцией старых заказов).
-    Для каждой формы можно задать фиксированную упаковку — тогда при выборе формы
-    в заказе упаковка будет ставиться автоматически и блокироваться.
+    Для каждой формы можно задать доступные упаковки и дизайны (чекбоксы).
   </p>
   <div id="dictionaries"></div>
 </div>
@@ -303,7 +305,7 @@
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
-const SUPABASE_URL = 'https://dmdskiuzztayutvedbtz.supabase.co';
+const SUPABASE_URL = 'https://viandni.ru';
 const SUPABASE_KEY = 'sb_publishable_pJrVfSxG3JbL5lyisCQBXQ_QD2OMMsT';
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -311,11 +313,10 @@ const DEFAULT_DICTS = {
   aroma: ['апельсин','банан','баунти','клубника','лаванда','мёд','миндаль','сирень'],
   form:  ['круг','овал','прямоугольник','7 сердечек'],
   pack:  ['белая','крафт'],
-  design:['цветочный','новогодний']
+  design:['цветочный','новогодний','без дизайна']
 };
-const STATUS = { new:'новый', work:'в работе', done:'готов', sent:'отправлен', return:'возврат', completed:'завершён' };
+const STATUS = { new:'новый', work:'в работе', done:'готов', sent:'отправлен', return:'возврат', return_used:'возврат использован', completed:'завершён' };
 const DEFAULT_CAPACITY = { 'круг': 6, 'овал': 6, 'прямоугольник': 6, '7 сердечек': 4 };
-const DEFAULT_PACK_RULE = { '7 сердечек': 'крафт' };
 
 let orders = [];
 let progress = {};
@@ -328,7 +329,19 @@ let AROMA = [...DEFAULT_DICTS.aroma];
 let FORMS = [...DEFAULT_DICTS.form];
 let PACKS = [...DEFAULT_DICTS.pack];
 let DESIGNS = [...DEFAULT_DICTS.design];
-let packRule = { ...DEFAULT_PACK_RULE };
+
+// Правила: форма -> массив разрешённых упаковок / дизайнов
+let packRule = {};
+let designRule = {};
+
+function initDefaultRules() {
+  packRule = {};
+  designRule = {};
+  FORMS.forEach(f => {
+    packRule[f] = f === '7 сердечек' ? ['крафт'] : [...PACKS];
+    designRule[f] = [...DESIGNS];
+  });
+}
 
 function comboKey(f, p, a, d) { return `${f}|${p}|${a}|${d}`; }
 function orderTime(o) { const t = Date.parse(o.date); return isNaN(t) ? o.id : t; }
@@ -425,7 +438,9 @@ async function loadAll() {
     PACKS = [...DEFAULT_DICTS.pack];
     DESIGNS = [...DEFAULT_DICTS.design];
     formCapacity = { ...DEFAULT_CAPACITY };
-    packRule = { ...DEFAULT_PACK_RULE };
+
+    let loadedPackRule = null;
+    let loadedDesignRule = null;
 
     (sData || []).forEach(row => {
       if (row.key === 'form_capacity' && row.value) Object.assign(formCapacity, row.value);
@@ -435,11 +450,38 @@ async function loadAll() {
         if (Array.isArray(row.value.pack)) PACKS = row.value.pack.slice();
         if (Array.isArray(row.value.design)) DESIGNS = row.value.design.slice();
       }
-      if (row.key === 'form_pack_rule' && row.value) packRule = { ...row.value };
+      if (row.key === 'form_pack_rule' && row.value) loadedPackRule = row.value;
+      if (row.key === 'form_design_rule' && row.value) loadedDesignRule = row.value;
     });
-    Object.keys(packRule).forEach(f => {
-      const p = packRule[f];
-      if (p && p !== 'любая' && !PACKS.includes(p)) packRule[f] = 'любая';
+
+    initDefaultRules();
+
+    // Миграция/применение правил упаковки
+    if (loadedPackRule) {
+      Object.keys(loadedPackRule).forEach(f => {
+        const val = loadedPackRule[f];
+        if (Array.isArray(val)) {
+          packRule[f] = val.filter(p => PACKS.includes(p));
+        } else if (val === 'любая') {
+          packRule[f] = [...PACKS];
+        } else if (typeof val === 'string') {
+          packRule[f] = PACKS.includes(val) ? [val] : [];
+        }
+      });
+    }
+    // Применение правил дизайна
+    if (loadedDesignRule) {
+      Object.keys(loadedDesignRule).forEach(f => {
+        const val = loadedDesignRule[f];
+        if (Array.isArray(val)) {
+          designRule[f] = val.filter(d => DESIGNS.includes(d));
+        }
+      });
+    }
+    // Для новых форм (которых нет в правилах) — пусто
+    FORMS.forEach(f => {
+      if (!packRule[f]) packRule[f] = [];
+      if (!designRule[f]) designRule[f] = [];
     });
 
     orders = (oData || []).map(normalizeOrder);
@@ -483,16 +525,49 @@ window.savePackRule = async function() {
   } catch (e) { alert('Ошибка сохранения правила упаковки: ' + e.message); }
 };
 
+window.saveDesignRule = async function() {
+  try {
+    const { error } = await supabase.from('settings').upsert(
+      { key: 'form_design_rule', value: designRule, updated_at: new Date().toISOString() },
+      { onConflict: 'key' }
+    );
+    if (error) throw error;
+  } catch (e) { alert('Ошибка сохранения правила дизайна: ' + e.message); }
+};
+
+// --- Форма заказа ---
+function fillSelect(sel, arr, emptyText) {
+  if (!arr || arr.length === 0) {
+    sel.innerHTML = `<option value="">${emptyText || '—'}</option>`;
+    sel.value = '';
+    sel.disabled = true;
+    return;
+  }
+  const prev = sel.value;
+  sel.innerHTML = arr.map(x => `<option value="${escapeHtml(x)}">${escapeHtml(x)}</option>`).join('');
+  if (arr.includes(prev)) sel.value = prev;
+  else sel.value = arr[0];
+  sel.disabled = arr.length === 1;
+}
+
+function applyFormRules(formSel, packSel, designSel) {
+  const form = formSel.value;
+  const allowedPacks = packRule[form] || [];
+  const allowedDesigns = designRule[form] || [];
+  fillSelect(packSel, allowedPacks, 'нет упаковок');
+  fillSelect(designSel, allowedDesigns, 'нет дизайнов');
+}
+
 window.addItemRow = function(aroma, design, pack, form, qty) {
   const div = document.createElement('div');
   div.className = 'item-row';
   const curAroma = aroma || AROMA[0];
-  const curDesign = design || 'цветочный';
-  const curPack = pack || 'крафт';
+  const curDesign = design || DESIGNS[0];
+  const curPack = pack || PACKS[0];
   const curForm = form || FORMS[0];
   const curQty = (qty === undefined) ? 1 : qty;
   const opt = (arr, sel) => arr.map(x =>
-    `<option ${x===sel?'selected':''}>${x}</option>`).join('');
+    `<option value="${escapeHtml(x)}" ${x===sel?'selected':''}>${escapeHtml(x)}</option>`).join('');
   div.innerHTML = `
     <label>Аромат<select class="a">${opt(AROMA, curAroma)}</select></label>
     <label>Дизайн<select class="d">${opt(DESIGNS, curDesign)}</select></label>
@@ -504,33 +579,20 @@ window.addItemRow = function(aroma, design, pack, form, qty) {
   document.getElementById('items').appendChild(div);
   const fSel = div.querySelector('.f');
   const pSel = div.querySelector('.p');
-  applyPackLock(fSel, pSel);
-  fSel.addEventListener('change', () => applyPackLock(fSel, pSel));
+  const dSel = div.querySelector('.d');
+  applyFormRules(fSel, pSel, dSel);
+  fSel.addEventListener('change', () => applyFormRules(fSel, pSel, dSel));
 };
-
-function applyPackLock(formSel, packSel) {
-  const rule = packRule[formSel.value];
-  if (rule && rule !== 'любая' && PACKS.includes(rule)) {
-    packSel.value = rule;
-    packSel.disabled = true;
-  } else {
-    packSel.disabled = false;
-  }
-}
 
 window.saveOrder = async function () {
   const rows = [...document.querySelectorAll('#items .item-row')];
   if (!rows.length) return alert('Добавьте хотя бы одну позицию');
   const items = rows.map(r => {
-    const form = r.querySelector('.f').value;
-    let pack = r.querySelector('.p').value;
-    const rule = packRule[form];
-    if (rule && rule !== 'любая' && PACKS.includes(rule)) pack = rule;
     return {
       aroma: r.querySelector('.a').value,
       design: r.querySelector('.d').value,
-      pack,
-      form,
+      pack: r.querySelector('.p').value,
+      form: r.querySelector('.f').value,
       qty: +r.querySelector('.q').value || 0
     };
   }).filter(i => i.qty > 0);
@@ -576,7 +638,13 @@ function sourceTag(src) {
   if (!src) return '';
   if (src === 'Ozon') return '<span class="source-tag source-ozon">Ozon</span>';
   if (src === 'Яндекс') return '<span class="source-tag source-yandex">Яндекс</span>';
-  return `<span class="source-tag source-other">${src}</span>`;
+  return `<span class="source-tag source-other">${escapeHtml(src)}</span>`;
+}
+
+function designClassOf(d) {
+  if (d === 'новогодний') return 'ng';
+  if (d === 'без дизайна') return 'nd';
+  return '';
 }
 
 function renderOrders() {
@@ -624,13 +692,14 @@ function renderOrders() {
         const rowClass = (selected.has(o.id) ? 'selected ' : '') + statusClass;
         let badge = '';
         if (o.status === 'return') badge = '<span class="return-badge">↩ возврат</span>';
+        else if (o.status === 'return_used') badge = '<span class="return-used-badge">↩ возврат использован</span>';
         else if (o.status === 'completed') badge = '<span class="done-badge" style="background:#6c757d">✓ завершён</span>';
         else if (st.allDone) badge = '<span class="done-badge">✓ готово</span>';
         else if (st.anyDone) badge = '<span class="part-badge">частично</span>';
         const itemsHtml = st.perItem.map(p => {
           const cls = p.isDone ? 'done' : '';
           const suffix = p.done > 0 ? ` <small>[сделано ${p.done}/${p.qty}]</small>` : '';
-          return `<span class="item-line ${cls}">${p.qty} шт • ${p.it.aroma} • ${p.it.design} • ${p.it.pack} • ${p.it.form}${suffix}</span>`;
+          return `<span class="item-line ${cls}">${p.qty} шт • ${escapeHtml(p.it.aroma)} • ${escapeHtml(p.it.design)} • ${escapeHtml(p.it.pack)} • ${escapeHtml(p.it.form)}${suffix}</span>`;
         }).join('');
         return `
         <tr class="${rowClass}">
@@ -641,7 +710,7 @@ function renderOrders() {
           </td>
           <td>${o.date}${badge}</td>
           <td>${sourceTag(o.source)}</td>
-          <td>${o.client}</td>
+          <td>${escapeHtml(o.client)}</td>
           <td>${itemsHtml}</td>
           <td>
             <select onchange="changeOrderStatus(${o.id}, this.value)" class="badge s-${o.status}">
@@ -710,7 +779,7 @@ window.changeOrderStatus = async function (id, newStatus, silent) {
         returns = returns.concat(rows);
       }
     }
-    if (oldStatus === 'return' && newStatus !== 'return' && newStatus !== 'completed') {
+    if ((oldStatus === 'return' || oldStatus === 'return_used') && newStatus !== 'return' && newStatus !== 'return_used') {
       const { error: dErr } = await supabase.from('returns').delete().eq('order_id', order.id);
       if (dErr) throw dErr;
       returns = returns.filter(r => r.order_id !== order.id);
@@ -727,7 +796,7 @@ window.delOrder = async (id) => {
   if (!confirm('Удалить заказ?')) return;
   try {
     const order = orders.find(o => o.id === id);
-    if (order && (order.status === 'return' || order.status === 'completed')) {
+    if (order && (order.status === 'return' || order.status === 'return_used' || order.status === 'completed')) {
       await supabase.from('returns').delete().eq('order_id', id);
       returns = returns.filter(r => r.order_id !== id);
     }
@@ -768,6 +837,78 @@ function getReturnsMap() {
   return map;
 }
 
+// Общий HTML блока возвратов
+function buildReturnsBlockHtml(returnsApplied) {
+  const totalReturns = returns.reduce((s,r) => s + (r.qty||0), 0);
+  if (totalReturns <= 0) return '';
+  const grouped = {};
+  returns.forEach(r => {
+    grouped[r.combo_key] = (grouped[r.combo_key] || 0) + (r.qty || 0);
+  });
+  const entries = Object.entries(grouped).sort((a,b) => b[1] - a[1]);
+  return `
+    <div class="returns-block">
+      <h4>🔄 Готовое саше из возвратов (${totalReturns} шт)</h4>
+      ${entries.map(([k, qty]) => {
+        const [form, pack, aroma, design] = k.split('|');
+        const used = returnsApplied ? (returnsApplied[k] || 0) : 0;
+        const usedNote = used > 0 ? `<span style="color:#4a8a4a;font-size:12px">уже зачтено в заказах: ${used}</span>` : '';
+        return `<div class="return-row">
+          <span class="cnt">${qty} шт</span>
+          <span class="desc">${escapeHtml(aroma)} • ${escapeHtml(design)} • ${escapeHtml(pack)} • ${escapeHtml(form)} ${usedNote}</span>
+          <span class="return-ctrl">
+            <input type="number" min="1" max="${qty}" value="${qty}" id="ret-in-${k}">
+            <button class="use-btn" onclick="useReturn('${k}')">Использовать</button>
+          </span>
+        </div>`;
+      }).join('')}
+    </div>`;
+}
+
+window.useReturn = async function(comboKey) {
+  const inp = document.getElementById('ret-in-' + comboKey);
+  const qty = inp ? parseInt(inp.value, 10) : 0;
+  if (!qty || qty <= 0) return alert('Введите количество больше 0');
+  const matching = returns.filter(r => r.combo_key === comboKey);
+  const totalAvail = matching.reduce((s, r) => s + (r.qty || 0), 0);
+  if (qty > totalAvail) return alert(`Доступно только ${totalAvail} шт`);
+  try {
+    let left = qty;
+    const sorted = matching.slice().sort((a, b) => a.id - b.id);
+    const affectedOrders = new Set();
+    for (const rec of sorted) {
+      if (left <= 0) break;
+      const take = Math.min(left, rec.qty);
+      const newQty = rec.qty - take;
+      if (newQty <= 0) {
+        const { error } = await supabase.from('returns').delete().eq('id', rec.id);
+        if (error) throw error;
+        rec.qty = 0;
+      } else {
+        const { error } = await supabase.from('returns').update({ qty: newQty }).eq('id', rec.id);
+        if (error) throw error;
+        rec.qty = newQty;
+      }
+      affectedOrders.add(rec.order_id);
+      left -= take;
+    }
+    returns = returns.filter(r => r.qty > 0);
+    for (const oid of affectedOrders) {
+      const stillHas = returns.some(r => r.order_id === oid);
+      if (!stillHas) {
+        const { error } = await supabase.from('orders').update({ status: 'return_used' }).eq('id', oid);
+        if (error) throw error;
+        const o = orders.find(x => x.id === oid);
+        if (o) o.status = 'return_used';
+      }
+    }
+    renderAll();
+  } catch (e) {
+    alert('Ошибка использования возврата: ' + e.message);
+    await loadAll();
+  }
+};
+
 function renderDashboard() {
   const active = orders.filter(o => ['new','work'].includes(o.status));
   const agg = {};
@@ -787,7 +928,8 @@ function renderDashboard() {
       need: v.need, done, remain: v.need - done, orderCount: v.orderIds.size };
   });
   const cont = document.getElementById('dashboard');
-  if (!rows.length) { cont.innerHTML = '<p style="color:#888">Нет активных заказов</p>'; return; }
+  const returnsBlock = buildReturnsBlockHtml(null);
+  if (!rows.length) { cont.innerHTML = returnsBlock + '<p style="color:#888">Нет активных заказов</p>'; return; }
   const totalNeed = rows.reduce((s,r)=>s+r.need,0);
   const totalDone = rows.reduce((s,r)=>s+r.done,0);
   const totalRemain = totalNeed - totalDone;
@@ -804,13 +946,13 @@ function renderDashboard() {
     const need = list.reduce((s,r)=>s+r.need,0);
     const remain = list.reduce((s,r)=>s+r.remain,0);
     summaryHtml += `<div class="form-chip">
-      ${form}: <b>${need}</b>
+      ${escapeHtml(form)}: <b>${need}</b>
       <span class="rem ${remain===0?'zero':''}">(ост. ${remain})</span>
     </div>`;
   });
   summaryHtml += '</div>';
 
-  let html = `
+  let html = returnsBlock + `
     <div class="stat">Нужно всего: <b>${totalNeed}</b></div>
     <div class="stat">Сделано: <b style="color:#4a8a4a">${totalDone}</b></div>
     <div class="stat">Осталось: <b style="color:#c0392b">${totalRemain}</b></div>
@@ -844,7 +986,7 @@ function renderDashboard() {
     html += `
       <tr class="group-header">
         <td colspan="8">
-          ${form}
+          ${escapeHtml(form)}
           <span class="group-total">
             нужно ${formNeed} · сделано ${formDone} · осталось ${formRemain}
           </span>
@@ -864,7 +1006,7 @@ function renderDashboard() {
       html += `
         <tr class="aroma-header">
           <td colspan="8">
-            <span class="aroma-name">${aroma}</span>
+            <span class="aroma-name">${escapeHtml(aroma)}</span>
             <span class="aroma-total">
               <span class="tag-big tag-need">ВСЕГО ${aromaNeed}</span>
               <span class="tag-big tag-remain ${allDone?'zero':''}">
@@ -881,12 +1023,12 @@ function renderDashboard() {
         const doneClass = r.remain === 0 ? 'done-row' : '';
         const chip = r.orderCount > 1
           ? `<span class="orders-chip">из ${r.orderCount} заказов</span>` : '';
-        const designClass = r.design === 'новогодний' ? 'ng' : '';
+        const designClass = designClassOf(r.design);
         html += `
           <tr class="${doneClass}">
-            <td>${r.pack}</td>
-            <td style="color:#aaa;font-size:12px">${r.aroma} ${chip}</td>
-            <td><span class="design-tag ${designClass}">${r.design}</span></td>
+            <td>${escapeHtml(r.pack)}</td>
+            <td style="color:#aaa;font-size:12px">${escapeHtml(r.aroma)} ${chip}</td>
+            <td><span class="design-tag ${designClass}">${escapeHtml(r.design)}</span></td>
             <td>${r.need}</td>
             <td><b>${r.done}</b></td>
             <td><b class="remain-big ${r.remain===0?'zero':''}">${r.remain}</b></td>
@@ -974,50 +1116,6 @@ window.markAllDone = async (aromaKey) => {
   } catch (e) { alert('Ошибка: ' + e.message); }
 };
 
-window.useReturn = async function(comboKey) {
-  const inp = document.getElementById('ret-in-' + comboKey);
-  const qty = inp ? parseInt(inp.value, 10) : 0;
-  if (!qty || qty <= 0) return alert('Введите количество больше 0');
-  const matching = returns.filter(r => r.combo_key === comboKey);
-  const totalAvail = matching.reduce((s, r) => s + (r.qty || 0), 0);
-  if (qty > totalAvail) return alert(`Доступно только ${totalAvail} шт`);
-  try {
-    let left = qty;
-    const sorted = matching.slice().sort((a, b) => a.id - b.id);
-    const affectedOrders = new Set();
-    for (const rec of sorted) {
-      if (left <= 0) break;
-      const take = Math.min(left, rec.qty);
-      const newQty = rec.qty - take;
-      if (newQty <= 0) {
-        const { error } = await supabase.from('returns').delete().eq('id', rec.id);
-        if (error) throw error;
-        rec.qty = 0;
-      } else {
-        const { error } = await supabase.from('returns').update({ qty: newQty }).eq('id', rec.id);
-        if (error) throw error;
-        rec.qty = newQty;
-      }
-      affectedOrders.add(rec.order_id);
-      left -= take;
-    }
-    returns = returns.filter(r => r.qty > 0);
-    for (const oid of affectedOrders) {
-      const stillHas = returns.some(r => r.order_id === oid);
-      if (!stillHas) {
-        const { error } = await supabase.from('orders').update({ status: 'completed' }).eq('id', oid);
-        if (error) throw error;
-        const o = orders.find(x => x.id === oid);
-        if (o) o.status = 'completed';
-      }
-    }
-    renderAll();
-  } catch (e) {
-    alert('Ошибка использования возврата: ' + e.message);
-    await loadAll();
-  }
-};
-
 function renderRecommendations() {
   const active = orders.filter(o => ['new','work'].includes(o.status));
   const cont = document.getElementById('recommendations');
@@ -1071,8 +1169,8 @@ function renderRecommendations() {
       <h4>⚙ Количество форм в наличии</h4>
       <div class="row">
         ${FORMS.map(f => `
-          <label>${f}
-            <input class="form-cap-input" data-form="${f}" type="number" min="1"
+          <label>${escapeHtml(f)}
+            <input class="form-cap-input" data-form="${escapeHtml(f)}" type="number" min="1"
               value="${formCapacity[f] || 1}">
           </label>`).join('')}
         <button class="primary" style="padding:8px 14px" onclick="saveFormCapacity()">Сохранить</button>
@@ -1081,32 +1179,7 @@ function renderRecommendations() {
       <small style="color:#888">Используется для расчёта заливок ниже</small>
     </div>`;
 
-  const totalReturns = returns.reduce((s,r) => s + (r.qty||0), 0);
-  let returnsHtml = '';
-  if (totalReturns > 0) {
-    const grouped = {};
-    returns.forEach(r => {
-      grouped[r.combo_key] = (grouped[r.combo_key] || 0) + (r.qty || 0);
-    });
-    const entries = Object.entries(grouped).sort((a,b) => b[1] - a[1]);
-    returnsHtml = `
-      <div class="returns-block">
-        <h4>🔄 Готовое саше из возвратов (${totalReturns} шт)</h4>
-        ${entries.map(([k, qty]) => {
-          const [form, pack, aroma, design] = k.split('|');
-          const used = returnsApplied[k] || 0;
-          const usedNote = used > 0 ? `<span style="color:#4a8a4a;font-size:12px">уже зачтено в заказах: ${used}</span>` : '';
-          return `<div class="return-row">
-            <span class="cnt">${qty} шт</span>
-            <span class="desc">${aroma} • ${design} • ${pack} • ${form} ${usedNote}</span>
-            <span class="return-ctrl">
-              <input type="number" min="1" max="${qty}" value="${qty}" id="ret-in-${k}">
-              <button class="use-btn" onclick="useReturn('${k}')">Использовать</button>
-            </span>
-          </div>`;
-        }).join('')}
-      </div>`;
-  }
+  const returnsHtml = buildReturnsBlockHtml(returnsApplied);
 
   const formOrder = FORMS.filter(f => byForm[f]);
   if (!formOrder.length) {
@@ -1128,7 +1201,7 @@ function renderRecommendations() {
     const totalCycles = Math.ceil(totalNeed / cap);
     html += `<div class="fill-block">
       <div class="fill-block-title">
-        <span>${form}</span>
+        <span>${escapeHtml(form)}</span>
         <span class="cap">форм: ${cap} · нужно ${totalNeed} шт → ${totalCycles} заливк(и)</span>
       </div>`;
     if (totalNeed > cap) {
@@ -1140,7 +1213,7 @@ function renderRecommendations() {
     const formReturnTotal = aromas.reduce((s, [,v]) => s + v.usedFromReturn, 0);
     if (formReturnTotal > 0) {
       html += `<div class="fill-return-note">
-        ↩ Учтено из возвратов по форме «${form}»: ${formReturnTotal} шт
+        ↩ Учтено из возвратов по форме «${escapeHtml(form)}»: ${formReturnTotal} шт
       </div>`;
     }
     const cycles = [];
@@ -1166,8 +1239,8 @@ function renderRecommendations() {
           .map(c => `${c.pack}·${c.design}:${c.remainAfterReturn !== undefined ? c.remainAfterReturn : c.remain}`)
           .join(', ');
         html += `<span class="fill-chip">
-          <span class="cnt">${it.count}× ${it.aroma}</span>
-          <span class="sub">(${details})</span>
+          <span class="cnt">${it.count}× ${escapeHtml(it.aroma)}</span>
+          <span class="sub">(${escapeHtml(details)})</span>
         </span>`;
       });
       html += `</span>
@@ -1188,41 +1261,27 @@ function renderRecommendations() {
 
 function renderStats() {
   const cont = document.getElementById('stats');
-  if (!orders.length) {
-    cont.innerHTML = '<p style="color:#888">Заказов пока нет — статистика появится после первых заказов</p>';
-    return;
-  }
-  const totalOrders = orders.length;
-  const byStatus = {};
-  Object.keys(STATUS).forEach(k => byStatus[k] = 0);
-  orders.forEach(o => { byStatus[o.status] = (byStatus[o.status] || 0) + 1; });
-  let doneOrders = 0;
+  const completedStatuses = ['done','sent','completed'];
+  const activeStatuses = ['new','work'];
+  const completedOrders = orders.filter(o => completedStatuses.includes(o.status));
+  const activeOrders = orders.filter(o => activeStatuses.includes(o.status));
+
   let totalMade = 0;
-  let totalOrdered = 0;
   const topMap = {};
   const aromaMap = {};
   const formMap = {};
-  orders.forEach(o => {
-    const st = calcOrderStatus(o);
-    const isFinal = ['done','sent','completed'].includes(o.status) || st.allDone;
-    if (isFinal) doneOrders++;
+
+  completedOrders.forEach(o => {
     (o.items || []).forEach(it => {
       const k = comboKey(it.form, it.pack, it.aroma, it.design);
       topMap[k] = (topMap[k] || 0) + it.qty;
       aromaMap[it.aroma] = (aromaMap[it.aroma] || 0) + it.qty;
-      totalOrdered += it.qty;
-      if (!formMap[it.form]) formMap[it.form] = { ordered: 0, made: 0 };
+      totalMade += it.qty;
+      if (!formMap[it.form]) formMap[it.form] = { ordered: 0 };
       formMap[it.form].ordered += it.qty;
     });
-    (o.items || []).forEach(it => {
-      const k = comboKey(it.form, it.pack, it.aroma, it.design);
-      const done = progress[k] || 0;
-      const made = Math.min(done, it.qty);
-      totalMade += made;
-      if (!formMap[it.form]) formMap[it.form] = { ordered: 0, made: 0 };
-      formMap[it.form].made += made;
-    });
   });
+
   const topEntries = Object.entries(topMap).sort((a,b) => b[1] - a[1]).slice(0, 10);
   const maxQty = topEntries.length ? topEntries[0][1] : 1;
   const aromaEntries = Object.entries(aromaMap).sort((a,b) => b[1] - a[1]);
@@ -1232,14 +1291,12 @@ function renderStats() {
 
   let html = `
     <div class="stats-grid">
-      <div class="stats-card"><div class="num">${totalOrders}</div>
-        <div class="lbl">Всего заказов</div><div class="sub">все статусы</div></div>
-      <div class="stats-card"><div class="num" style="color:#4a8a4a">${doneOrders}</div>
-        <div class="lbl">Выполнено</div><div class="sub">готов / отправлен / завершён</div></div>
+      <div class="stats-card"><div class="num" style="color:#4a8a4a">${completedOrders.length}</div>
+        <div class="lbl">Завершённых заказов</div><div class="sub">готов / отправлен / завершён</div></div>
       <div class="stats-card"><div class="num">${totalMade}</div>
-        <div class="lbl">Саше изготовлено</div><div class="sub">из ${totalOrdered} заказанных</div></div>
-      <div class="stats-card"><div class="num">${totalOrdered - totalMade}</div>
-        <div class="lbl">Осталось сделать</div><div class="sub">по всем заказам</div></div>
+        <div class="lbl">Саше изготовлено</div><div class="sub">по завершённым заказам</div></div>
+      <div class="stats-card"><div class="num">${activeOrders.length}</div>
+        <div class="lbl">В работе</div><div class="sub">новый / в работе</div></div>
     </div>
 
     <div class="stats-section">
@@ -1251,7 +1308,7 @@ function renderStats() {
           return `<div class="top-item">
             <span class="rank">${idx+1}</span>
             <span class="info">
-              <div class="name">${aroma} • ${design} • ${pack} • ${form}</div>
+              <div class="name">${escapeHtml(aroma)} • ${escapeHtml(design)} • ${escapeHtml(pack)} • ${escapeHtml(form)}</div>
               <div class="bar-wrap"><div class="bar" style="width:${pct}%"></div></div>
             </span>
             <span class="qty">${qty} шт</span>
@@ -1267,7 +1324,7 @@ function renderStats() {
           const pct = Math.round(qty / maxAroma * 100);
           return `<div class="top-item">
             <span class="info">
-              <div class="name">${aroma}</div>
+              <div class="name">${escapeHtml(aroma)}</div>
               <div class="bar-wrap"><div class="bar" style="width:${pct}%;background:#c9a66b"></div></div>
             </span>
             <span class="qty">${qty} шт</span>
@@ -1276,44 +1333,49 @@ function renderStats() {
       </div>` : '<p style="color:#888">Пока нет данных</p>'}
     </div>
 
-    <div class="stats-split">
-      <div class="stats-section">
-        <h3>📐 По формам</h3>
-        ${formEntries.length ? `<table>
-          <tr><th>Форма</th><th>Заказано</th><th>Сделано</th><th>Осталось</th></tr>
-          ${formEntries.map(f => `<tr>
-            <td>${f.form}</td><td>${f.ordered}</td>
-            <td><b style="color:#4a8a4a">${f.made}</b></td>
-            <td><b style="color:#c0392b">${f.ordered - f.made}</b></td>
-          </tr>`).join('')}
-        </table>` : '<p style="color:#888">Пока нет данных</p>'}
-      </div>
-      <div class="stats-section">
-        <h3>📊 По статусам</h3>
-        ${Object.entries(STATUS).map(([k,v]) => `
-          <div class="status-stat"><span>${v}</span>
-            <span class="cnt">${byStatus[k] || 0}</span></div>`).join('')}
-      </div>
+    <div class="stats-section">
+      <h3>📐 По формам</h3>
+      ${formEntries.length ? `<table>
+        <tr><th>Форма</th><th>Заказано</th></tr>
+        ${formEntries.map(f => `<tr>
+          <td>${escapeHtml(f.form)}</td><td>${f.ordered}</td>
+        </tr>`).join('')}
+      </table>` : '<p style="color:#888">Пока нет данных</p>'}
     </div>
   `;
   cont.innerHTML = html;
 }
 
-function renderPackRuleSelect(formName) {
-  const cur = packRule[formName] || 'любая';
-  const opts = ['любая', ...PACKS].map(p =>
-    `<option ${p===cur?'selected':''}>${p}</option>`).join('');
-  return `<span class="pack-rule">упаковка:
-    <select onchange="changePackRule('${escapeAttr(formName)}', this.value)">${opts}</select>
-  </span>`;
-}
+// ===== Справочники =====
 function escapeAttr(s) {
   return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
 }
 function escapeHtml(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
-function renderDictBlock(title, key, arr, withPackRule) {
+
+function renderFormRules(form) {
+  const packs = packRule[form] || [];
+  const designs = designRule[form] || [];
+  return `<div class="form-rules">
+    <div class="rule-group">Упаковка:
+      ${PACKS.map(p => `<label>
+        <input type="checkbox" ${packs.includes(p)?'checked':''}
+          onchange="togglePackRule('${escapeAttr(form)}','${escapeAttr(p)}', this.checked)">
+        ${escapeHtml(p)}
+      </label>`).join('')}
+    </div>
+    <div class="rule-group">Дизайн:
+      ${DESIGNS.map(d => `<label>
+        <input type="checkbox" ${designs.includes(d)?'checked':''}
+          onchange="toggleDesignRule('${escapeAttr(form)}','${escapeAttr(d)}', this.checked)">
+        ${escapeHtml(d)}
+      </label>`).join('')}
+    </div>
+  </div>`;
+}
+
+function renderDictBlock(title, key, arr, withRules) {
   return `<div class="dict-block">
     <h4>${title}</h4>
     ${arr.map((v, i) => `
@@ -1323,7 +1385,7 @@ function renderDictBlock(title, key, arr, withPackRule) {
           onkeydown="if(event.key==='Enter') renameDictItem('${key}', ${i})">
         <button class="btn-sm" onclick="renameDictItem('${key}', ${i})">✓</button>
         <button class="btn-sm del" onclick="removeDictItem('${key}', ${i})">✕</button>
-        ${withPackRule ? renderPackRuleSelect(v) : ''}
+        ${withRules ? renderFormRules(v) : ''}
       </div>`).join('')}
     <div class="dict-add">
       <input id="dict-add-${key}" placeholder="новое значение..."
@@ -1332,6 +1394,7 @@ function renderDictBlock(title, key, arr, withPackRule) {
     </div>
   </div>`;
 }
+
 function renderDictionaries() {
   const cont = document.getElementById('dictionaries');
   cont.innerHTML = `
@@ -1343,16 +1406,37 @@ function renderDictionaries() {
     </div>
   `;
 }
-window.changePackRule = async function(formName, val) {
-  if (val === 'любая') delete packRule[formName];
-  else packRule[formName] = val;
+
+window.togglePackRule = async function(form, pack, checked) {
+  if (!packRule[form]) packRule[form] = [];
+  if (checked) {
+    if (!packRule[form].includes(pack)) packRule[form].push(pack);
+  } else {
+    packRule[form] = packRule[form].filter(p => p !== pack);
+  }
   await savePackRule();
+  refreshItemRowsRules();
+};
+
+window.toggleDesignRule = async function(form, design, checked) {
+  if (!designRule[form]) designRule[form] = [];
+  if (checked) {
+    if (!designRule[form].includes(design)) designRule[form].push(design);
+  } else {
+    designRule[form] = designRule[form].filter(d => d !== design);
+  }
+  await saveDesignRule();
+  refreshItemRowsRules();
+};
+
+function refreshItemRowsRules() {
   document.querySelectorAll('#items .item-row').forEach(row => {
     const fSel = row.querySelector('.f');
     const pSel = row.querySelector('.p');
-    if (fSel && pSel) applyPackLock(fSel, pSel);
+    const dSel = row.querySelector('.d');
+    if (fSel && pSel && dSel) applyFormRules(fSel, pSel, dSel);
   });
-};
+}
 
 function countAffectedOrders(key, oldVal, newVal) {
   const fieldMap = { aroma:'aroma', form:'form', pack:'pack', design:'design' };
@@ -1447,7 +1531,25 @@ async function migrateRename(key, oldVal, newVal) {
       delete packRule[oldVal];
       await savePackRule();
     }
+    if (designRule[oldVal] !== undefined) {
+      designRule[newVal] = designRule[oldVal];
+      delete designRule[oldVal];
+      await saveDesignRule();
+    }
   }
+  if (key === 'pack') {
+    Object.keys(packRule).forEach(f => {
+      packRule[f] = packRule[f].map(p => p === oldVal ? newVal : p);
+    });
+    await savePackRule();
+  }
+  if (key === 'design') {
+    Object.keys(designRule).forEach(f => {
+      designRule[f] = designRule[f].map(d => d === oldVal ? newVal : d);
+    });
+    await saveDesignRule();
+  }
+
   await saveDictionaries();
 }
 
@@ -1493,6 +1595,12 @@ window.addDictItem = async function(key) {
   const arr = key === 'aroma' ? AROMA : key === 'form' ? FORMS : key === 'pack' ? PACKS : DESIGNS;
   if (arr.includes(val)) return alert(`«${val}» уже есть`);
   arr.push(val);
+  if (key === 'form') {
+    packRule[val] = [];
+    designRule[val] = [];
+    await savePackRule();
+    await saveDesignRule();
+  }
   await saveDictionaries();
   renderDictionaries();
 };
@@ -1510,22 +1618,26 @@ window.removeDictItem = async function(key, idx) {
         { onConflict: 'key' }
       );
     }
-    if (packRule[val] !== undefined) {
-      delete packRule[val];
-      await savePackRule();
-    }
+    if (packRule[val] !== undefined) { delete packRule[val]; await savePackRule(); }
+    if (designRule[val] !== undefined) { delete designRule[val]; await saveDesignRule(); }
   }
   if (key === 'pack') {
-    let changed = false;
     Object.keys(packRule).forEach(f => {
-      if (packRule[f] === val) { delete packRule[f]; changed = true; }
+      packRule[f] = packRule[f].filter(p => p !== val);
     });
-    if (changed) await savePackRule();
+    await savePackRule();
+  }
+  if (key === 'design') {
+    Object.keys(designRule).forEach(f => {
+      designRule[f] = designRule[f].filter(d => d !== val);
+    });
+    await saveDesignRule();
   }
   await saveDictionaries();
   renderDictionaries();
 };
 
+// Инициализация
 window.addItemRow();
 document.getElementById('date').value = mskTodayISO();
 const savedTab = localStorage.getItem(TAB_KEY);
