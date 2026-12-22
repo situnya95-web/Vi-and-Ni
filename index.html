@@ -394,7 +394,6 @@ function normalizeOrder(o) {
   return o;
 }
 
-// Сортировка заказов по дате: сначала новые (сверху), потом старые (снизу)
 function sortOrdersOldFirst() {
   orders.sort((a, b) => {
     const da = Date.parse(a.date);
