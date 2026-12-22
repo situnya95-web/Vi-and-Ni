@@ -131,6 +131,12 @@
   .item-line { display: block; padding: 1px 0; }
   .item-line.done { font-weight: 600; }
 
+  .source-tag { display: inline-block; padding: 2px 6px; border-radius: 6px;
+    font-size: 11px; font-weight: 600; margin-right: 6px; }
+  .source-ozon { background: #005bff; color: white; }
+  .source-yandex { background: #fc3f1d; color: white; }
+  .source-other { background: #e8e0d5; color: #6b5a3e; }
+
   .rec-intro { color:#888; font-size:13px; margin-bottom: 16px; }
   .rec-empty { color:#888; padding: 20px 0; }
 
@@ -198,7 +204,6 @@
   .status-stat:last-child { border-bottom: none; }
   .status-stat .cnt { font-weight: 700; color: #8b6f47; }
 
-  /* справочники */
   .dict-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
   @media (max-width: 800px) { .dict-grid { grid-template-columns: 1fr; } }
   .dict-block { background: #faf6f0; border-radius: 10px; padding: 14px;
@@ -241,6 +246,13 @@
   <h3>Добавить заказ</h3>
   <div class="row">
     <label>Клиент / номер<input id="client" placeholder="напр. Мария #12"></label>
+    <label>Источник
+      <select id="source">
+        <option value="">—</option>
+        <option value="Ozon">Ozon</option>
+        <option value="Яндекс">Яндекс</option>
+      </select>
+    </label>
     <label>Дата заказа (МСК)<input id="date" type="date"></label>
   </div>
   <div id="items"></div>
@@ -249,7 +261,7 @@
 </div>
 
 <div id="tab-orders" class="card" style="display:none">
-  <h3>Список заказов</h3>
+  <h3>Список заказов <small style="color:#888;font-weight:400">(сначала старые)</small></h3>
   <div id="ordersList"></div>
 </div>
 
@@ -301,10 +313,8 @@ const DEFAULT_DICTS = {
   pack:  ['белая','крафт'],
   design:['цветочный','новогодний']
 };
-
 const STATUS = { new:'новый', work:'в работе', done:'готов', sent:'отправлен', return:'возврат', completed:'завершён' };
 const DEFAULT_CAPACITY = { 'круг': 6, 'овал': 6, 'прямоугольник': 6, '7 сердечек': 4 };
-// правило по умолчанию: «7 сердечек» → только «крафт»
 const DEFAULT_PACK_RULE = { '7 сердечек': 'крафт' };
 
 let orders = [];
@@ -318,7 +328,6 @@ let AROMA = [...DEFAULT_DICTS.aroma];
 let FORMS = [...DEFAULT_DICTS.form];
 let PACKS = [...DEFAULT_DICTS.pack];
 let DESIGNS = [...DEFAULT_DICTS.design];
-// правило упаковки: { formName: packName | 'любая' }
 let packRule = { ...DEFAULT_PACK_RULE };
 
 function comboKey(f, p, a, d) { return `${f}|${p}|${a}|${d}`; }
@@ -381,7 +390,18 @@ function normalizeOrder(o) {
     form: it.form || FORMS[0],
     qty: +it.qty || 0
   })).filter(it => it.qty > 0);
+  if (!o.source) o.source = '';
   return o;
+}
+
+// Сортировка заказов по дате: сначала старые, потом новые
+function sortOrdersOldFirst() {
+  orders.sort((a, b) => {
+    const da = Date.parse(a.date);
+    const db = Date.parse(b.date);
+    if (!isNaN(da) && !isNaN(db) && da !== db) return da - db;
+    return a.id - b.id;
+  });
 }
 
 async function loadAll() {
@@ -409,32 +429,25 @@ async function loadAll() {
     packRule = { ...DEFAULT_PACK_RULE };
 
     (sData || []).forEach(row => {
-      if (row.key === 'form_capacity' && row.value) {
-        Object.assign(formCapacity, row.value);
-      }
+      if (row.key === 'form_capacity' && row.value) Object.assign(formCapacity, row.value);
       if (row.key === 'dictionaries' && row.value) {
         if (Array.isArray(row.value.aroma)) AROMA = row.value.aroma.slice();
         if (Array.isArray(row.value.form)) FORMS = row.value.form.slice();
         if (Array.isArray(row.value.pack)) PACKS = row.value.pack.slice();
         if (Array.isArray(row.value.design)) DESIGNS = row.value.design.slice();
       }
-      if (row.key === 'form_pack_rule' && row.value) {
-        packRule = { ...row.value };
-      }
+      if (row.key === 'form_pack_rule' && row.value) packRule = { ...row.value };
     });
-
-    // сбросить правила, если упаковки уже нет в справочнике
     Object.keys(packRule).forEach(f => {
       const p = packRule[f];
-      if (p && p !== 'любая' && !PACKS.includes(p)) {
-        packRule[f] = 'любая';
-      }
+      if (p && p !== 'любая' && !PACKS.includes(p)) packRule[f] = 'любая';
     });
 
     orders = (oData || []).map(normalizeOrder);
+    sortOrdersOldFirst(); // ← сортировка: старые сверху
+
     progress = {};
     (pData || []).forEach(r => { progress[r.combo_key] = r.done; });
-
     returns = rData || [];
 
     setSyncStatus('✓ Синхронизировано с облаком · ' + mskNow() + ' МСК', 'ok');
@@ -450,7 +463,6 @@ window.refreshNow = async () => {
   await loadAll();
 };
 
-// --- Сохранение справочников ---
 window.saveDictionaries = async function() {
   const payload = { aroma: AROMA, form: FORMS, pack: PACKS, design: DESIGNS };
   try {
@@ -459,9 +471,7 @@ window.saveDictionaries = async function() {
       { onConflict: 'key' }
     );
     if (error) throw error;
-  } catch (e) {
-    alert('Ошибка сохранения справочников: ' + e.message);
-  }
+  } catch (e) { alert('Ошибка сохранения справочников: ' + e.message); }
 };
 
 window.savePackRule = async function() {
@@ -471,12 +481,9 @@ window.savePackRule = async function() {
       { onConflict: 'key' }
     );
     if (error) throw error;
-  } catch (e) {
-    alert('Ошибка сохранения правила упаковки: ' + e.message);
-  }
+  } catch (e) { alert('Ошибка сохранения правила упаковки: ' + e.message); }
 };
 
-// --- Форма заказа ---
 window.addItemRow = function(aroma, design, pack, form, qty) {
   const div = document.createElement('div');
   div.className = 'item-row';
@@ -534,6 +541,7 @@ window.saveOrder = async function () {
   const newOrder = {
     id: Date.now(),
     client: document.getElementById('client').value || '—',
+    source: document.getElementById('source').value || '',
     date: dateStr,
     status: 'new',
     items
@@ -541,8 +549,10 @@ window.saveOrder = async function () {
   try {
     const { error } = await supabase.from('orders').insert([newOrder]);
     if (error) throw error;
-    orders.unshift(newOrder);
+    orders.push(newOrder);
+    sortOrdersOldFirst();
     document.getElementById('client').value = '';
+    document.getElementById('source').value = '';
     document.getElementById('items').innerHTML = '';
     window.addItemRow();
     alert('Заказ сохранён ✅');
@@ -563,7 +573,13 @@ function calcOrderStatus(order) {
   return { allDone, anyDone, perItem };
 }
 
-// --- Список заказов ---
+function sourceTag(src) {
+  if (!src) return '';
+  if (src === 'Ozon') return '<span class="source-tag source-ozon">Ozon</span>';
+  if (src === 'Яндекс') return '<span class="source-tag source-yandex">Яндекс</span>';
+  return `<span class="source-tag source-other">${src}</span>`;
+}
+
 function renderOrders() {
   const cont = document.getElementById('ordersList');
   if (!orders.length) {
@@ -571,6 +587,7 @@ function renderOrders() {
     cont.innerHTML = '<p style="color:#888">Заказов пока нет</p>';
     return;
   }
+  sortOrdersOldFirst(); // держим порядок старые→новые
   const ids = new Set(orders.map(o=>o.id));
   [...selected].forEach(id => { if (!ids.has(id)) selected.delete(id); });
   const allSelected = orders.length > 0 && selected.size === orders.length;
@@ -600,7 +617,7 @@ function renderOrders() {
             ${allSelected?'checked':''}
             onchange="toggleAll(this.checked)">
         </th>
-        <th>Дата</th><th>Клиент</th><th>Позиции</th><th>Статус</th><th></th>
+        <th>Дата</th><th>Источник</th><th>Клиент</th><th>Позиции</th><th>Статус</th><th></th>
       </tr>
       ${orders.map(o => {
         const st = calcOrderStatus(o);
@@ -624,6 +641,7 @@ function renderOrders() {
               onchange="toggleOne(${o.id}, this.checked)">
           </td>
           <td>${o.date}${badge}</td>
+          <td>${sourceTag(o.source)}</td>
           <td>${o.client}</td>
           <td>${itemsHtml}</td>
           <td>
@@ -751,7 +769,6 @@ function getReturnsMap() {
   return map;
 }
 
-// --- Дашборд ---
 function renderDashboard() {
   const active = orders.filter(o => ['new','work'].includes(o.status));
   const agg = {};
@@ -958,7 +975,6 @@ window.markAllDone = async (aromaKey) => {
   } catch (e) { alert('Ошибка: ' + e.message); }
 };
 
-// --- Использование возврата ---
 window.useReturn = async function(comboKey) {
   const inp = document.getElementById('ret-in-' + comboKey);
   const qty = inp ? parseInt(inp.value, 10) : 0;
@@ -1003,7 +1019,6 @@ window.useReturn = async function(comboKey) {
   }
 };
 
-// --- Рекомендации ---
 function renderRecommendations() {
   const active = orders.filter(o => ['new','work'].includes(o.status));
   const cont = document.getElementById('recommendations');
@@ -1172,7 +1187,6 @@ function renderRecommendations() {
   cont.innerHTML = html;
 }
 
-// --- Статистика ---
 function renderStats() {
   const cont = document.getElementById('stats');
   if (!orders.length) {
@@ -1286,10 +1300,6 @@ function renderStats() {
   cont.innerHTML = html;
 }
 
-// ============================================================
-// СПРАВОЧНИКИ: редактирование, миграция, правило упаковки
-// ============================================================
-
 function renderPackRuleSelect(formName) {
   const cur = packRule[formName] || 'любая';
   const opts = ['любая', ...PACKS].map(p =>
@@ -1298,11 +1308,12 @@ function renderPackRuleSelect(formName) {
     <select onchange="changePackRule('${escapeAttr(formName)}', this.value)">${opts}</select>
   </span>`;
 }
-
 function escapeAttr(s) {
   return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
 }
-
+function escapeHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
 function renderDictBlock(title, key, arr, withPackRule) {
   return `<div class="dict-block">
     <h4>${title}</h4>
@@ -1322,11 +1333,6 @@ function renderDictBlock(title, key, arr, withPackRule) {
     </div>
   </div>`;
 }
-
-function escapeHtml(s) {
-  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
-
 function renderDictionaries() {
   const cont = document.getElementById('dictionaries');
   cont.innerHTML = `
@@ -1338,12 +1344,10 @@ function renderDictionaries() {
     </div>
   `;
 }
-
 window.changePackRule = async function(formName, val) {
   if (val === 'любая') delete packRule[formName];
   else packRule[formName] = val;
   await savePackRule();
-  // обновить поле упаковки в форме нового заказа, если форма выбрана
   document.querySelectorAll('#items .item-row').forEach(row => {
     const fSel = row.querySelector('.f');
     const pSel = row.querySelector('.p');
@@ -1351,9 +1355,7 @@ window.changePackRule = async function(formName, val) {
   });
 };
 
-// подсчёт того, что будет затронуто миграцией
 function countAffectedOrders(key, oldVal, newVal) {
-  // key: aroma|form|pack|design
   const fieldMap = { aroma:'aroma', form:'form', pack:'pack', design:'design' };
   const field = fieldMap[key];
   let ordersCount = 0;
@@ -1374,14 +1376,12 @@ function countAffectedOrders(key, oldVal, newVal) {
   return { ordersCount, itemsCount, progressKeysCount, returnsCount };
 }
 
-// миграция при переименовании
 async function migrateRename(key, oldVal, newVal) {
   const fieldMap = { aroma:'aroma', form:'form', pack:'pack', design:'design' };
   const field = fieldMap[key];
   const idxMap = { form:0, pack:1, aroma:2, design:3 };
   const idx = idxMap[key];
 
-  // 1. orders — обновить items в каждом заказе, где есть oldVal
   for (const o of orders) {
     let touched = false;
     const newItems = (o.items || []).map(it => {
@@ -1395,7 +1395,6 @@ async function migrateRename(key, oldVal, newVal) {
     }
   }
 
-  // 2. progress — перенести ключи (с объединением, если новый ключ уже есть)
   const newProgress = {};
   for (const [k, done] of Object.entries(progress)) {
     const parts = k.split('|');
@@ -1405,7 +1404,6 @@ async function migrateRename(key, oldVal, newVal) {
       newProgress[newK] = (newProgress[newK] || 0) + done;
     }
   }
-  // обновить в базе: удалить старые ключи, upsert новые
   const oldKeys = Object.keys(progress).filter(k => k.split('|')[idx] === oldVal);
   if (oldKeys.length) {
     const { error } = await supabase.from('progress').delete().in('combo_key', oldKeys);
@@ -1418,13 +1416,11 @@ async function migrateRename(key, oldVal, newVal) {
     const { error } = await supabase.from('progress').upsert(upserts, { onConflict: 'combo_key' });
     if (error) throw error;
   }
-  // обновить локальный progress
   Object.keys(progress).forEach(k => {
     if (k.split('|')[idx] === oldVal) delete progress[k];
   });
   Object.assign(progress, newProgress);
 
-  // 3. returns — обновить combo_key и поле
   for (const r of returns) {
     if (r[field] === oldVal) {
       const parts = r.combo_key.split('|');
@@ -1438,7 +1434,6 @@ async function migrateRename(key, oldVal, newVal) {
     }
   }
 
-  // 4. settings.form_capacity / form_pack_rule (только для форм)
   if (key === 'form') {
     if (formCapacity[oldVal] !== undefined) {
       formCapacity[newVal] = formCapacity[oldVal];
@@ -1454,8 +1449,6 @@ async function migrateRename(key, oldVal, newVal) {
       await savePackRule();
     }
   }
-
-  // 5. settings.dictionaries (сам справочник)
   await saveDictionaries();
 }
 
@@ -1466,14 +1459,11 @@ window.renameDictItem = async function(key, idx) {
   const newVal = (inp.value || '').trim();
   if (!newVal) return;
   if (newVal === oldVal) return;
-
-  // если новое имя уже занято
-  if (arr.includes(newVal) && newVal !== oldVal) {
+  if (arr.includes(newVal)) {
     alert(`«${newVal}» уже есть в справочнике. Переименование отменено.`);
     inp.value = oldVal;
     return;
   }
-
   const stats = countAffectedOrders(key, oldVal, newVal);
   const ok = confirm(
     `Переименовать «${oldVal}» → «${newVal}»?\n\n` +
@@ -1485,7 +1475,6 @@ window.renameDictItem = async function(key, idx) {
     `Это необратимо. Продолжить?`
   );
   if (!ok) { inp.value = oldVal; return; }
-
   try {
     await migrateRename(key, oldVal, newVal);
     arr[idx] = newVal;
@@ -1514,7 +1503,6 @@ window.removeDictItem = async function(key, idx) {
   const val = arr[idx];
   if (!confirm(`Удалить «${val}» из справочника?\nСтарые заказы не изменятся.`)) return;
   arr.splice(idx, 1);
-
   if (key === 'form') {
     if (formCapacity[val] !== undefined) {
       delete formCapacity[val];
@@ -1529,19 +1517,16 @@ window.removeDictItem = async function(key, idx) {
     }
   }
   if (key === 'pack') {
-    // если этот pack был в каком-то правиле — сбросить на «любая»
     let changed = false;
     Object.keys(packRule).forEach(f => {
       if (packRule[f] === val) { delete packRule[f]; changed = true; }
     });
     if (changed) await savePackRule();
   }
-
   await saveDictionaries();
   renderDictionaries();
 };
 
-// Инициализация
 window.addItemRow();
 document.getElementById('date').value = mskTodayISO();
 const savedTab = localStorage.getItem(TAB_KEY);
