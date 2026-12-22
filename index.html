@@ -261,7 +261,7 @@
 </div>
 
 <div id="tab-orders" class="card" style="display:none">
-  <h3>Список заказов <small style="color:#888;font-weight:400">(сначала старые)</small></h3>
+  <h3>Список заказов <small style="color:#888;font-weight:400">(сначала новые)</small></h3>
   <div id="ordersList"></div>
 </div>
 
@@ -394,13 +394,13 @@ function normalizeOrder(o) {
   return o;
 }
 
-// Сортировка заказов по дате: сначала старые, потом новые
+// Сортировка заказов по дате: сначала новые (сверху), потом старые (снизу)
 function sortOrdersOldFirst() {
   orders.sort((a, b) => {
     const da = Date.parse(a.date);
     const db = Date.parse(b.date);
-    if (!isNaN(da) && !isNaN(db) && da !== db) return da - db;
-    return a.id - b.id;
+    if (!isNaN(da) && !isNaN(db) && da !== db) return db - da;
+    return b.id - a.id;
   });
 }
 
@@ -444,7 +444,7 @@ async function loadAll() {
     });
 
     orders = (oData || []).map(normalizeOrder);
-    sortOrdersOldFirst(); // ← сортировка: старые сверху
+    sortOrdersOldFirst();
 
     progress = {};
     (pData || []).forEach(r => { progress[r.combo_key] = r.done; });
@@ -587,7 +587,7 @@ function renderOrders() {
     cont.innerHTML = '<p style="color:#888">Заказов пока нет</p>';
     return;
   }
-  sortOrdersOldFirst(); // держим порядок старые→новые
+  sortOrdersOldFirst();
   const ids = new Set(orders.map(o=>o.id));
   [...selected].forEach(id => { if (!ids.has(id)) selected.delete(id); });
   const allSelected = orders.length > 0 && selected.size === orders.length;
