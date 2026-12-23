@@ -220,6 +220,7 @@
   .form-rules { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding: 6px 0 6px 12px; border-left: 2px solid #d4c5b0; width: 100%; }
   .rule-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; color: #6b5a3e; }
   .rule-group label { flex-direction: row; align-items: center; gap: 4px; font-size: 12px; color: #4a3f35; cursor: pointer; }
+  .dict-item .rule-order { width: 50px; padding: 2px 4px; font-size: 12px; margin-left: 4px; }
   .dict-item .btn-sm { background: #e8e0d5; color: #4a3f35; border: none;
     padding: 4px 8px; border-radius: 6px; cursor: pointer; font-size: 12px; }
   .dict-item .btn-sm:hover { background: #4a8a4a; color: white; }
@@ -297,7 +298,7 @@
   <h3>⚙ Справочники</h3>
   <p style="color:#888;font-size:13px">
     Названия можно редактировать (с миграцией старых заказов).
-    Для каждой формы можно задать доступные упаковки и дизайны (чекбоксы).
+    Для каждой формы можно задать доступные упаковки и дизайны (чекбоксы) и порядок (число — чем меньше, тем выше в списке).
   </p>
   <div id="dictionaries"></div>
 </div>
@@ -330,7 +331,7 @@ let FORMS = [...DEFAULT_DICTS.form];
 let PACKS = [...DEFAULT_DICTS.pack];
 let DESIGNS = [...DEFAULT_DICTS.design];
 
-// Правила: форма -> массив разрешённых упаковок / дизайнов
+// Правила: форма -> массив { value, order }
 let packRule = {};
 let designRule = {};
 
@@ -338,8 +339,9 @@ function initDefaultRules() {
   packRule = {};
   designRule = {};
   FORMS.forEach(f => {
-    packRule[f] = f === '7 сердечек' ? ['крафт'] : [...PACKS];
-    designRule[f] = [...DESIGNS];
+    packRule[f] = (f === '7 сердечек' ? ['крафт'] : [...PACKS])
+      .map((v, i) => ({ value: v, order: i }));
+    designRule[f] = [...DESIGNS].map((v, i) => ({ value: v, order: i }));
   });
 }
 
@@ -374,6 +376,7 @@ function switchTab(tab) {
     document.getElementById('tab-'+t).style.display = (t === tab) ? 'block' : 'none';
   });
   localStorage.setItem(TAB_KEY, tab);
+  if (tab === 'new') refreshItemRowsRules();
   if (tab === 'orders') renderOrders();
   if (tab === 'dash') renderDashboard();
   if (tab === 'rec') renderRecommendations();
@@ -392,6 +395,7 @@ function renderAll() {
   if (document.getElementById('tab-dict').style.display !== 'none') {
     renderDictionaries();
   }
+  refreshItemRowsRules();
 }
 
 function normalizeOrder(o) {
@@ -456,29 +460,35 @@ async function loadAll() {
 
     initDefaultRules();
 
-    // Миграция/применение правил упаковки
+    // Миграция правил упаковки (старый формат: строка / массив строк / массив объектов)
     if (loadedPackRule) {
       Object.keys(loadedPackRule).forEach(f => {
         const val = loadedPackRule[f];
+        let list = [];
         if (Array.isArray(val)) {
-          packRule[f] = val.filter(p => PACKS.includes(p));
+          list = val.map((x, i) => typeof x === 'string'
+            ? { value: x, order: i }
+            : { value: x.value, order: x.order ?? i });
         } else if (val === 'любая') {
-          packRule[f] = [...PACKS];
+          list = PACKS.map((p, i) => ({ value: p, order: i }));
         } else if (typeof val === 'string') {
-          packRule[f] = PACKS.includes(val) ? [val] : [];
+          list = [{ value: val, order: 0 }];
         }
+        packRule[f] = list.filter(x => PACKS.includes(x.value));
       });
     }
-    // Применение правил дизайна
     if (loadedDesignRule) {
       Object.keys(loadedDesignRule).forEach(f => {
         const val = loadedDesignRule[f];
+        let list = [];
         if (Array.isArray(val)) {
-          designRule[f] = val.filter(d => DESIGNS.includes(d));
+          list = val.map((x, i) => typeof x === 'string'
+            ? { value: x, order: i }
+            : { value: x.value, order: x.order ?? i });
         }
+        designRule[f] = list.filter(x => DESIGNS.includes(x.value));
       });
     }
-    // Для новых форм (которых нет в правилах) — пусто
     FORMS.forEach(f => {
       if (!packRule[f]) packRule[f] = [];
       if (!designRule[f]) designRule[f] = [];
@@ -493,6 +503,7 @@ async function loadAll() {
 
     setSyncStatus('✓ Синхронизировано с облаком · ' + mskNow() + ' МСК', 'ok');
     renderAll();
+    refreshItemRowsRules();
   } catch (e) {
     console.error(e);
     setSyncStatus('Ошибка синхронизации: ' + e.message, 'error');
@@ -535,7 +546,17 @@ window.saveDesignRule = async function() {
   } catch (e) { alert('Ошибка сохранения правила дизайна: ' + e.message); }
 };
 
-// --- Форма заказа ---
+// --- Упорядоченные значения из правил ---
+function getOrderedRule(ruleMap, form, allowedValues) {
+  const raw = ruleMap[form] || [];
+  let list = raw.map(x => typeof x === 'string'
+    ? { value: x, order: 0 }
+    : { value: x.value, order: x.order || 0 });
+  list = list.filter(x => allowedValues.includes(x.value));
+  list.sort((a, b) => a.order - b.order);
+  return list.map(x => x.value);
+}
+
 function fillSelect(sel, arr, emptyText) {
   if (!arr || arr.length === 0) {
     sel.innerHTML = `<option value="">${emptyText || '—'}</option>`;
@@ -552,12 +573,13 @@ function fillSelect(sel, arr, emptyText) {
 
 function applyFormRules(formSel, packSel, designSel) {
   const form = formSel.value;
-  const allowedPacks = packRule[form] || [];
-  const allowedDesigns = designRule[form] || [];
-  fillSelect(packSel, allowedPacks, 'нет упаковок');
-  fillSelect(designSel, allowedDesigns, 'нет дизайнов');
+  const packs = getOrderedRule(packRule, form, PACKS);
+  const designs = getOrderedRule(designRule, form, DESIGNS);
+  fillSelect(packSel, packs, 'нет упаковок');
+  fillSelect(designSel, designs, 'нет дизайнов');
 }
 
+// --- Форма заказа ---
 window.addItemRow = function(aroma, design, pack, form, qty) {
   const div = document.createElement('div');
   div.className = 'item-row';
@@ -583,6 +605,15 @@ window.addItemRow = function(aroma, design, pack, form, qty) {
   applyFormRules(fSel, pSel, dSel);
   fSel.addEventListener('change', () => applyFormRules(fSel, pSel, dSel));
 };
+
+function refreshItemRowsRules() {
+  document.querySelectorAll('#items .item-row').forEach(row => {
+    const fSel = row.querySelector('.f');
+    const pSel = row.querySelector('.p');
+    const dSel = row.querySelector('.d');
+    if (fSel && pSel && dSel) applyFormRules(fSel, pSel, dSel);
+  });
+}
 
 window.saveOrder = async function () {
   const rows = [...document.querySelectorAll('#items .item-row')];
@@ -837,7 +868,6 @@ function getReturnsMap() {
   return map;
 }
 
-// Общий HTML блока возвратов
 function buildReturnsBlockHtml(returnsApplied) {
   const totalReturns = returns.reduce((s,r) => s + (r.qty||0), 0);
   if (totalReturns <= 0) return '';
@@ -1220,14 +1250,24 @@ function renderRecommendations() {
     let currentCycle = { items: [], used: 0 };
     let queue = aromas.map(([aroma, v]) => ({ aroma, remain: v.remain, combos: v.combos.slice() }));
     while (queue.length) {
-      const head = queue[0];
       const space = cap - currentCycle.used;
-      if (space <= 0) { cycles.push(currentCycle); currentCycle = { items: [], used: 0 }; continue; }
-      const take = Math.min(space, head.remain);
-      currentCycle.items.push({ aroma: head.aroma, count: take, combos: head.combos });
+      if (space <= 0) {
+        cycles.push(currentCycle);
+        currentCycle = { items: [], used: 0 };
+        continue;
+      }
+      const head = queue[0];
+      let idx = 0;
+      if (currentCycle.used > 0 && head.remain > space) {
+        const fitIdx = queue.findIndex((q, i) => i > 0 && q.remain <= space);
+        if (fitIdx !== -1) idx = fitIdx;
+      }
+      const chosen = queue[idx];
+      const take = Math.min(space, chosen.remain);
+      currentCycle.items.push({ aroma: chosen.aroma, count: take, combos: chosen.combos });
       currentCycle.used += take;
-      head.remain -= take;
-      if (head.remain <= 0) queue.shift();
+      chosen.remain -= take;
+      if (chosen.remain <= 0) queue.splice(idx, 1);
     }
     if (currentCycle.items.length) cycles.push(currentCycle);
     cycles.forEach((cycle, idx) => {
@@ -1355,22 +1395,49 @@ function escapeHtml(s) {
 }
 
 function renderFormRules(form) {
-  const packs = packRule[form] || [];
-  const designs = designRule[form] || [];
+  const packsRaw = packRule[form] || [];
+  const designsRaw = designRule[form] || [];
+
+  const packs = packsRaw.map(x => typeof x === 'string' ? { value: x, order: 0 } : x);
+  const designs = designsRaw.map(x => typeof x === 'string' ? { value: x, order: 0 } : x);
+  const packValues = packs.map(x => x.value);
+  const designValues = designs.map(x => x.value);
+
+  const getOrder = (arr, val) => {
+    const found = arr.find(x => x.value === val);
+    return found ? (found.order ?? 0) : 0;
+  };
+
   return `<div class="form-rules">
     <div class="rule-group">Упаковка:
-      ${PACKS.map(p => `<label>
-        <input type="checkbox" ${packs.includes(p)?'checked':''}
-          onchange="togglePackRule('${escapeAttr(form)}','${escapeAttr(p)}', this.checked)">
-        ${escapeHtml(p)}
-      </label>`).join('')}
+      ${PACKS.map(p => {
+        const checked = packValues.includes(p);
+        const order = getOrder(packs, p);
+        return `<label>
+          <input type="checkbox" ${checked?'checked':''}
+            onchange="togglePackRule('${escapeAttr(form)}','${escapeAttr(p)}', this.checked)">
+          ${escapeHtml(p)}
+          <input type="number" class="rule-order" min="0" value="${order}"
+            ${checked?'':'disabled'}
+            title="Порядок"
+            onchange="setPackRuleOrder('${escapeAttr(form)}','${escapeAttr(p)}', this.value)">
+        </label>`;
+      }).join('')}
     </div>
     <div class="rule-group">Дизайн:
-      ${DESIGNS.map(d => `<label>
-        <input type="checkbox" ${designs.includes(d)?'checked':''}
-          onchange="toggleDesignRule('${escapeAttr(form)}','${escapeAttr(d)}', this.checked)">
-        ${escapeHtml(d)}
-      </label>`).join('')}
+      ${DESIGNS.map(d => {
+        const checked = designValues.includes(d);
+        const order = getOrder(designs, d);
+        return `<label>
+          <input type="checkbox" ${checked?'checked':''}
+            onchange="toggleDesignRule('${escapeAttr(form)}','${escapeAttr(d)}', this.checked)">
+          ${escapeHtml(d)}
+          <input type="number" class="rule-order" min="0" value="${order}"
+            ${checked?'':'disabled'}
+            title="Порядок"
+            onchange="setDesignRuleOrder('${escapeAttr(form)}','${escapeAttr(d)}', this.value)">
+        </label>`;
+      }).join('')}
     </div>
   </div>`;
 }
@@ -1409,34 +1476,57 @@ function renderDictionaries() {
 
 window.togglePackRule = async function(form, pack, checked) {
   if (!packRule[form]) packRule[form] = [];
+  let list = packRule[form].map(x => typeof x === 'string' ? { value: x, order: 0 } : x);
   if (checked) {
-    if (!packRule[form].includes(pack)) packRule[form].push(pack);
+    if (!list.some(x => x.value === pack)) list.push({ value: pack, order: list.length });
   } else {
-    packRule[form] = packRule[form].filter(p => p !== pack);
+    list = list.filter(x => x.value !== pack);
   }
+  packRule[form] = list;
   await savePackRule();
   refreshItemRowsRules();
+  renderDictionaries();
 };
 
 window.toggleDesignRule = async function(form, design, checked) {
   if (!designRule[form]) designRule[form] = [];
+  let list = designRule[form].map(x => typeof x === 'string' ? { value: x, order: 0 } : x);
   if (checked) {
-    if (!designRule[form].includes(design)) designRule[form].push(design);
+    if (!list.some(x => x.value === design)) list.push({ value: design, order: list.length });
   } else {
-    designRule[form] = designRule[form].filter(d => d !== design);
+    list = list.filter(x => x.value !== design);
   }
+  designRule[form] = list;
   await saveDesignRule();
+  refreshItemRowsRules();
+  renderDictionaries();
+};
+
+window.setPackRuleOrder = async function(form, pack, val) {
+  if (!packRule[form]) packRule[form] = [];
+  packRule[form] = packRule[form].map(x => {
+    const v = typeof x === 'string' ? x : x.value;
+    if (v === pack) {
+      return typeof x === 'string' ? { value: x, order: +val || 0 } : { ...x, order: +val || 0 };
+    }
+    return typeof x === 'string' ? { value: x, order: 0 } : x;
+  });
+  await savePackRule();
   refreshItemRowsRules();
 };
 
-function refreshItemRowsRules() {
-  document.querySelectorAll('#items .item-row').forEach(row => {
-    const fSel = row.querySelector('.f');
-    const pSel = row.querySelector('.p');
-    const dSel = row.querySelector('.d');
-    if (fSel && pSel && dSel) applyFormRules(fSel, pSel, dSel);
+window.setDesignRuleOrder = async function(form, design, val) {
+  if (!designRule[form]) designRule[form] = [];
+  designRule[form] = designRule[form].map(x => {
+    const v = typeof x === 'string' ? x : x.value;
+    if (v === design) {
+      return typeof x === 'string' ? { value: x, order: +val || 0 } : { ...x, order: +val || 0 };
+    }
+    return typeof x === 'string' ? { value: x, order: 0 } : x;
   });
-}
+  await saveDesignRule();
+  refreshItemRowsRules();
+};
 
 function countAffectedOrders(key, oldVal, newVal) {
   const fieldMap = { aroma:'aroma', form:'form', pack:'pack', design:'design' };
@@ -1539,13 +1629,19 @@ async function migrateRename(key, oldVal, newVal) {
   }
   if (key === 'pack') {
     Object.keys(packRule).forEach(f => {
-      packRule[f] = packRule[f].map(p => p === oldVal ? newVal : p);
+      packRule[f] = packRule[f].map(x => {
+        const v = typeof x === 'string' ? x : x.value;
+        return v === oldVal ? { value: newVal, order: typeof x === 'string' ? 0 : (x.order ?? 0) } : x;
+      });
     });
     await savePackRule();
   }
   if (key === 'design') {
     Object.keys(designRule).forEach(f => {
-      designRule[f] = designRule[f].map(d => d === oldVal ? newVal : d);
+      designRule[f] = designRule[f].map(x => {
+        const v = typeof x === 'string' ? x : x.value;
+        return v === oldVal ? { value: newVal, order: typeof x === 'string' ? 0 : (x.order ?? 0) } : x;
+      });
     });
     await saveDesignRule();
   }
@@ -1623,13 +1719,13 @@ window.removeDictItem = async function(key, idx) {
   }
   if (key === 'pack') {
     Object.keys(packRule).forEach(f => {
-      packRule[f] = packRule[f].filter(p => p !== val);
+      packRule[f] = packRule[f].filter(x => (typeof x === 'string' ? x : x.value) !== val);
     });
     await savePackRule();
   }
   if (key === 'design') {
     Object.keys(designRule).forEach(f => {
-      designRule[f] = designRule[f].filter(d => d !== val);
+      designRule[f] = designRule[f].filter(x => (typeof x === 'string' ? x : x.value) !== val);
     });
     await saveDesignRule();
   }
